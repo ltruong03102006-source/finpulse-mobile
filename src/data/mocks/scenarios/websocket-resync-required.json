@@ -1,0 +1,1 @@
+{"_mock":true,"_scenario":"websocket_server_message","type":"resync_required","recovery":"GET /api/v1/market/quotes"}

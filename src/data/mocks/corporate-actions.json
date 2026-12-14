@@ -1,0 +1,10 @@
+{
+  "_mock": true,
+  "_endpoint": "GET /api/v1/market/instruments/{symbol}/corporate-actions?from=2026-01-01&to=2026-12-31",
+  "data": [
+    {"symbol":"HOSE:VNM","action_id":"VNM-CASH-2026-01","action_type":"cash_dividend","ex_date":"2026-05-20","record_date":"2026-05-21","payable_date":"2026-06-15","announced_at":"2026-04-28T09:00:00Z","split_numerator":"0","split_denominator":"1","cash_amount":"1500","currency":"VND","data_revision":1},
+    {"symbol":"HOSE:VNM","action_id":"VNM-CASH-2026-02","action_type":"cash_dividend","ex_date":"2026-10-15","record_date":"2026-10-16","payable_date":"2026-11-10","announced_at":"2026-09-25T09:00:00Z","split_numerator":"0","split_denominator":"1","cash_amount":"1000","currency":"VND","data_revision":1}
+  ],
+  "next_cursor": null,
+  "meta": {"data_status":"available"}
+}

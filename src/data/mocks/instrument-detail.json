@@ -1,0 +1,6 @@
+{
+  "_mock": true,
+  "_endpoint": "GET /api/v1/market/instruments/{symbol}",
+  "profile": {"symbol":"HOSE:VNM","company_name":"Vietnam Dairy Products JSC","instrument_type":"stock","exchange_code":"HOSE","country_code":"VN","currency":"VND","sector":"Consumer Defensive","industry":"Dairy Products","website":"https://www.vinamilk.com.vn","listing_status":"listed","profile_as_of":"2026-12-14","data_revision":1},
+  "latest_quote": {"symbol":"HOSE:VNM","interval":"1d","bar_start":"2026-12-14T02:00:00Z","price_basis":"unadjusted","currency":"VND","open":"68200","high":"68900","low":"67800","close":"68600","volume":"3245000","data_revision":1}
+}

@@ -1,0 +1,10 @@
+{
+  "_mock": true,
+  "_endpoint": "GET /api/v1/market/quotes?symbols=HOSE:VNM,HOSE:FPT&interval=1d",
+  "data": [
+    {"symbol":"HOSE:VNM","interval":"1d","bar_start":"2026-12-14T02:00:00Z","price_basis":"unadjusted","currency":"VND","open":"68200","high":"68900","low":"67800","close":"68600","volume":"3245000","data_revision":1},
+    {"symbol":"HOSE:FPT","interval":"1d","bar_start":"2026-12-14T02:00:00Z","price_basis":"unadjusted","currency":"VND","open":"148000","high":"150200","low":"147500","close":"149500","volume":"5120000","data_revision":1}
+  ],
+  "next_cursor": null,
+  "meta": {"data_status":"available"}
+}

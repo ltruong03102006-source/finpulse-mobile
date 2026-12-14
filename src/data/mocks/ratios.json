@@ -1,0 +1,16 @@
+{
+  "_mock": true,
+  "_endpoint": "GET /api/v1/market/instruments/{symbol}/ratios",
+  "symbol":"HOSE:VNM","as_of":"2026-12-14T09:00:00Z","data_status":"available","formula_version":"v1",
+  "ratios":[
+    {"code":"eps_ttm","value":"4200","unit":"VND/share","reason":null},
+    {"code":"pe_ttm","value":"16.33","unit":"x","reason":null},
+    {"code":"pb","value":"3.10","unit":"x","reason":null},
+    {"code":"roe_ttm","value":"19.8","unit":"%","reason":null},
+    {"code":"roa_ttm","value":"12.4","unit":"%","reason":null},
+    {"code":"gross_margin_ttm","value":"41.2","unit":"%","reason":null},
+    {"code":"net_margin_ttm","value":"15.1","unit":"%","reason":null},
+    {"code":"revenue_growth_yoy","value":"4.8","unit":"%","reason":null},
+    {"code":"net_income_growth_yoy","value":"7.2","unit":"%","reason":null}
+  ]
+}

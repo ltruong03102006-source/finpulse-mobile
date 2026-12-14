@@ -1,0 +1,11 @@
+{
+  "_mock": true,
+  "_endpoint": "GET /api/v1/market/instruments",
+  "data": [
+    {"symbol":"HOSE:VNM","company_name":"Vietnam Dairy Products JSC","instrument_type":"stock","exchange_code":"HOSE","country_code":"VN","currency":"VND","sector":"Consumer Defensive","industry":"Dairy Products","website":"https://www.vinamilk.com.vn","listing_status":"listed","profile_as_of":"2026-12-14","data_revision":1},
+    {"symbol":"HOSE:FPT","company_name":"FPT Corporation","instrument_type":"stock","exchange_code":"HOSE","country_code":"VN","currency":"VND","sector":"Technology","industry":"IT Services","website":"https://fpt.com","listing_status":"listed","profile_as_of":"2026-12-14","data_revision":1},
+    {"symbol":"HNX:IDC","company_name":"Idico Corporation","instrument_type":"stock","exchange_code":"HNX","country_code":"VN","currency":"VND","sector":"Real Estate","industry":"Industrial Parks","website":"https://www.idico.com.vn","listing_status":"listed","profile_as_of":"2026-12-14","data_revision":1}
+  ],
+  "next_cursor": null,
+  "meta": {"data_status":"available"}
+}

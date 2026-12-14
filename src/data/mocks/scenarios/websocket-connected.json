@@ -1,0 +1,1 @@
+{"_mock":true,"_scenario":"websocket_server_message","type":"connected","recovery":"GET /api/v1/market/quotes?symbols=HOSE:VNM,HOSE:FPT&interval=1m"}

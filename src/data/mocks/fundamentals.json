@@ -1,0 +1,10 @@
+{
+  "_mock": true,
+  "_endpoint": "GET /api/v1/market/instruments/{symbol}/fundamentals?period_type=quarter",
+  "data": [
+    {"symbol":"HOSE:VNM","metric_code":"revenue","period_type":"quarter","fiscal_period":"2026-Q3","period_start":"2026-07-01","period_end":"2026-09-30","published_at":"2026-10-28T09:00:00Z","published_at_known":1,"currency":"VND","unit_code":"VND","dimensions":"{}","dimensions_hash":"base","metric_value":"16250000000000","data_revision":1},
+    {"symbol":"HOSE:VNM","metric_code":"net_income_attributable","period_type":"quarter","fiscal_period":"2026-Q3","period_start":"2026-07-01","period_end":"2026-09-30","published_at":"2026-10-28T09:00:00Z","published_at_known":1,"currency":"VND","unit_code":"VND","dimensions":"{}","dimensions_hash":"base","metric_value":"2450000000000","data_revision":1}
+  ],
+  "next_cursor": null,
+  "meta": {"data_status":"available"}
+}

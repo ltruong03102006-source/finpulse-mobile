@@ -1,0 +1,1 @@
+{"_mock":true,"_scenario":"websocket_upgrade_rejections","cases":[{"_http_status":400,"code":"invalid_query"},{"_http_status":400,"code":"invalid_symbols"},{"_http_status":400,"code":"invalid_interval"},{"_http_status":403,"code":"origin_not_allowed"},{"_http_status":429,"code":"connection_limit_reached"}]}

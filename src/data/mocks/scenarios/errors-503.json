@@ -1,0 +1,1 @@
+{"_mock":true,"_scenario":"storage_unavailable_or_timeout","cases":[{"_http_status":503,"code":"market_store_unavailable"}]}
