@@ -48,8 +48,8 @@ export function RatiosScorecardGrid({
   if (!data || data.ratios.length === 0) {
     return (
       <EmptyState
-        title="Chưa có dữ liệu tỷ số"
-        description="Hệ thống chưa đủ báo cáo đầu vào để tính các chỉ số tài chính."
+        title="Chưa có dữ liệu tỷ số tài chính"
+        description="Nguồn API hiện tại chưa cung cấp chỉ số P/E, P/B, ROE hoặc hệ thống chưa đủ báo cáo đầu vào."
       />
     );
   }

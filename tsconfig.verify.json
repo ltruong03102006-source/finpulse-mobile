@@ -17,6 +17,7 @@
   },
   "include": [
     "scripts/verify-milestone1.ts",
+    "scripts/verify-milestone4.ts",
     "src/types/**/*.ts",
     "src/utils/**/*.ts",
     "src/services/**/*.ts",

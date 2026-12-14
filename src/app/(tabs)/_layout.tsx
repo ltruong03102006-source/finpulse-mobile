@@ -1,5 +1,10 @@
 import { Tabs } from 'expo-router';
-import { BarChart3, CalendarClock, Star } from 'lucide-react-native';
+import {
+  Activity,
+  BarChart3,
+  CalendarClock,
+  Star,
+} from 'lucide-react-native';
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
@@ -34,6 +39,15 @@ export default function TabsLayout() {
           title: 'Thị trường',
           tabBarIcon: ({ color, size }) => (
             <BarChart3 size={size - 2} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="signals"
+        options={{
+          title: 'Tín hiệu',
+          tabBarIcon: ({ color, size }) => (
+            <Activity size={size - 2} color={color} />
           ),
         }}
       />

@@ -25,6 +25,7 @@ import {
   FundamentalScoreBadges,
   FundamentalsCard,
   RatiosScorecardGrid,
+  TechnicalSignalCard,
 } from '@/components/financials';
 import {
   Badge,
@@ -46,6 +47,7 @@ import {
   useOhlcvQuery,
   useRatiosQuery,
   useSyncStreamSymbols,
+  useTechnicalSignal,
 } from '@/hooks';
 import { useLiveQuoteStore, useWatchlistStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
@@ -101,6 +103,7 @@ export default function InstrumentDetailScreen() {
   const ratiosQuery = useRatiosQuery(symbol);
   const fundamentalsQuery = useFundamentalsQuery({ symbol, periodType });
   const actionsQuery = useCorporateActionsQuery({ symbol });
+  const { analysis: technicalAnalysis } = useTechnicalSignal(symbol);
 
   const mergedQuote = useMergedQuote(
     symbol,
@@ -307,7 +310,7 @@ export default function InstrumentDetailScreen() {
                 </View>
               )}
 
-              {ratiosQuery.data?.ratios ? (
+              {ratiosQuery.data?.ratios && ratiosQuery.data.ratios.length > 0 ? (
                 <FundamentalScoreBadges ratios={ratiosQuery.data.ratios} />
               ) : null}
             </Card>
@@ -415,6 +418,8 @@ export default function InstrumentDetailScreen() {
               ) : (
                 <OhlcvChart bars={ohlcvQuery.data?.data ?? []} />
               )}
+
+              <TechnicalSignalCard analysis={technicalAnalysis} />
 
               {profile ? (
                 <Card style={styles.profileCard}>

@@ -1,8 +1,8 @@
+import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { RefreshCw, Star, WifiOff, Zap } from 'lucide-react-native';
+import { Plus, RefreshCw, Star, WifiOff, Zap } from 'lucide-react-native';
 import React, { useMemo } from 'react';
 import {
-  FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -124,10 +124,29 @@ export default function WatchlistTabScreen() {
               Theo dõi bảng giá trực tuyến ({watchedSymbols.length} mã)
             </Text>
           </View>
-          <StreamStatusBadge
-            streamState={streamState}
-            wsTickCount={wsTickCount}
-          />
+          <View style={styles.headerRight}>
+            <Pressable
+              onPress={() => router.push('/modals/add-watchlist')}
+              style={[
+                styles.addBtn,
+                {
+                  backgroundColor: palette.accent.brandSoft,
+                  borderColor: palette.accent.brand,
+                },
+              ]}
+            >
+              <Plus size={14} color={palette.accent.brand} />
+              <Text
+                style={[styles.addBtnText, { color: palette.accent.brand }]}
+              >
+                Thêm mã
+              </Text>
+            </Pressable>
+            <StreamStatusBadge
+              streamState={streamState}
+              wsTickCount={wsTickCount}
+            />
+          </View>
         </View>
 
         {lastError ? (
@@ -211,7 +230,7 @@ export default function WatchlistTabScreen() {
             title="Chưa có mã trong Watchlist"
             description="Chạm biểu tượng ngôi sao ở bảng thị trường để thêm mã cần theo dõi."
             actionLabel="Khám phá thị trường"
-            onAction={() => router.replace('/(tabs)/index')}
+            onAction={() => router.replace('/(tabs)')}
             icon={<Star size={22} color={palette.stock.ref} />}
           />
         </View>
@@ -229,14 +248,9 @@ export default function WatchlistTabScreen() {
           />
         </View>
       ) : (
-        <FlatList
+        <FlashList
           data={watchedProfiles}
           keyExtractor={(item) => item.symbol}
-          getItemLayout={(_, index) => ({
-            length: MARKET_ROW_HEIGHT,
-            offset: MARKET_ROW_HEIGHT * index,
-            index,
-          })}
           refreshControl={
             <RefreshControl
               refreshing={quotesQuery.isRefetching}
@@ -284,6 +298,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  addBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   title: {
     fontSize: typography.sizes.xl,

@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import Svg, {
+  Circle,
   Defs,
   Line,
   LinearGradient,
@@ -95,7 +96,10 @@ export function OhlcvChart({ bars, initialMode = 'candle' }: OhlcvChartProps) {
 
   const drawableHeight = CHART_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
   const stepX = width / Math.max(parsedBars.length, 1);
-  const candleWidth = Math.max(4, Math.min(12, stepX * 0.62));
+  const candleWidth =
+    parsedBars.length <= 3
+      ? Math.min(28, Math.max(10, stepX * 0.25))
+      : Math.max(4, Math.min(12, stepX * 0.62));
 
   const yForPrice = (price: number) =>
     PADDING_TOP + ((maxPrice - price) / priceSpan) * drawableHeight;
@@ -227,15 +231,35 @@ export function OhlcvChart({ bars, initialMode = 'candle' }: OhlcvChartProps) {
           })}
 
           {mode === 'line' ? (
-            <>
-              <Path d={areaPath} fill="url(#finpulseArea)" />
-              <Path
-                d={linePath}
-                stroke={palette.accent.brand}
-                strokeWidth={2}
-                fill="none"
-              />
-            </>
+            parsedBars.length === 1 ? (
+              <>
+                <Line
+                  x1={0}
+                  y1={yForPrice(parsedBars[0].close)}
+                  x2={width}
+                  y2={yForPrice(parsedBars[0].close)}
+                  stroke={palette.accent.brand}
+                  strokeWidth={2}
+                  strokeDasharray="4,4"
+                />
+                <Circle
+                  cx={stepX / 2}
+                  cy={yForPrice(parsedBars[0].close)}
+                  r={5}
+                  fill={palette.accent.brand}
+                />
+              </>
+            ) : (
+              <>
+                <Path d={areaPath} fill="url(#finpulseArea)" />
+                <Path
+                  d={linePath}
+                  stroke={palette.accent.brand}
+                  strokeWidth={2}
+                  fill="none"
+                />
+              </>
+            )
           ) : (
             parsedBars.map((b, i) => {
               const cx = i * stepX + stepX / 2;
@@ -353,6 +377,12 @@ export function OhlcvChart({ bars, initialMode = 'candle' }: OhlcvChartProps) {
           Cao nhất: {formatVndPrice(String(maxPrice))}
         </Text>
       </View>
+
+      {parsedBars.length === 1 ? (
+        <Text style={[styles.singleBarNote, { color: palette.text.muted }]}>
+          Hiển thị dữ liệu phiên hiện tại từ VPBankS OpenAPI (chưa hỗ trợ lịch sử nến nhiều ngày).
+        </Text>
+      ) : null}
     </Card>
   );
 }
@@ -414,5 +444,10 @@ const styles = StyleSheet.create({
   footerText: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  singleBarNote: {
+    fontSize: 11,
+    fontStyle: 'italic',
+    marginTop: 2,
   },
 });

@@ -15,9 +15,10 @@ import { extractTicker } from '@/utils/formatters';
 import { sanitizePayload } from '@/utils/sanitizeBrand';
 import { marketApi } from './mockApi';
 import type { IVpbankWsService } from './types';
+import { vpbankRestService } from './vpbankRestService';
 
 const DEFAULT_VPBANKS_WS_URL =
-  'ws://neoapi.vpbanks.com.vn/stock-stream/broker';
+  'wss://neoapi.vpbanks.com.vn/stock-stream/broker';
 const HEARTBEAT_INTERVAL_MS = 25_000;
 const MOCK_TICK_INTERVAL_MS = 2_000;
 const MAX_BACKOFF_MS = 30_000;
@@ -46,6 +47,8 @@ class VpbankWsService implements IVpbankWsService {
   private reconnectAttempts = 0;
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private silentAuthConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private mockTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -54,9 +57,12 @@ class VpbankWsService implements IVpbankWsService {
   private tickerToSymbol = new Map<string, string>();
 
   private getWsUrl(): string {
-    return (
-      process.env.EXPO_PUBLIC_VPBANKS_WS_URL?.trim() || DEFAULT_VPBANKS_WS_URL
-    );
+    const raw =
+      process.env.EXPO_PUBLIC_VPBANKS_WS_URL?.trim() || DEFAULT_VPBANKS_WS_URL;
+    if (raw.startsWith('ws://neoapi.vpbanks.com.vn')) {
+      return raw.replace('ws://', 'wss://');
+    }
+    return raw;
   }
 
   private getJwtToken(): string {
@@ -103,11 +109,32 @@ class VpbankWsService implements IVpbankWsService {
       return;
     }
 
-    const token = this.getJwtToken();
-    if (!token) {
-      this.startMockStream('Chưa cấu hình JWT token trong .env — đang chạy MOCK');
+    if (!vpbankRestService.hasAuthConfig()) {
+      this.startMockStream('Chưa cấu hình tài khoản/JWT trong .env — đang chạy MOCK');
       return;
     }
+
+    store.setStreamState('CONNECTING', 'Đang xác thực với VPBankS...');
+    this.log('Acquiring access_token via vpbankRestService...');
+    vpbankRestService
+      .getValidAccessToken()
+      .then((freshToken) => {
+        if (this.intentionalClose || this.forcedMockOverride) {
+          return;
+        }
+        if (!freshToken) {
+          this.startMockStream('Không lấy được token — fallback MOCK');
+          return;
+        }
+        this.openWebSocketWithToken(freshToken);
+      })
+      .catch(() => {
+        this.startMockStream('Lỗi lấy token — fallback MOCK');
+      });
+  }
+
+  private openWebSocketWithToken(token: string): void {
+    const store = useLiveQuoteStore.getState();
 
     if (
       this.socket &&
@@ -129,13 +156,53 @@ class VpbankWsService implements IVpbankWsService {
       const ws = new WebSocket(this.getWsUrl());
       this.socket = ws;
 
+      if (this.connectTimeoutTimer) {
+        clearTimeout(this.connectTimeoutTimer);
+      }
+      this.connectTimeoutTimer = setTimeout(() => {
+        if (!this.isAuthenticated && !this.intentionalClose) {
+          this.log('WS connect/auth timeout (10s) -> fallback MOCK');
+          try {
+            ws.close();
+          } catch {
+            // Ignore
+          }
+          this.startMockStream('WS timeout 10s (ngoài giờ hoặc bị chặn) — đang chạy MOCK');
+        }
+      }, 10_000);
+
       ws.onopen = () => {
+        if (this.connectTimeoutTimer) {
+          clearTimeout(this.connectTimeoutTimer);
+          this.connectTimeoutTimer = null;
+        }
         const authMsg: VpbankAuthRequest = {
           action: 'auth',
           data: token,
         };
         this.log('WS open -> sent auth (token: ***REDACTED***)');
         ws.send(JSON.stringify(authMsg));
+
+        // stock-stream/broker accepts auth silently without echoing an auth-success JSON frame.
+        // Confirm readiness after 600ms if socket stays open and no auth error arrives.
+        if (this.silentAuthConfirmTimer) {
+          clearTimeout(this.silentAuthConfirmTimer);
+        }
+        this.silentAuthConfirmTimer = setTimeout(() => {
+          if (
+            !this.isAuthenticated &&
+            !this.intentionalClose &&
+            this.socket === ws &&
+            ws.readyState === WebSocket.OPEN
+          ) {
+            this.isAuthenticated = true;
+            this.reconnectAttempts = 0;
+            useLiveQuoteStore.getState().setStreamState('LIVE', null);
+            this.log('WS connected (awaiting live ticks)');
+            this.startHeartbeat();
+            this.flushSubscriptions();
+          }
+        }, 600);
       };
 
       ws.onmessage = (event) => {
@@ -350,15 +417,29 @@ class VpbankWsService implements IVpbankWsService {
     if (safeData.type === 'auth') {
       const authRes = safeData as unknown as VpbankAuthResponse;
       if (authRes.status === 'success') {
-        this.isAuthenticated = true;
-        this.reconnectAttempts = 0;
-        useLiveQuoteStore.getState().setStreamState('LIVE', null);
-        this.log(
-          `WS auth success (conn=${authRes.data?.connectionId ?? 'ok'})`
-        );
-        this.startHeartbeat();
-        this.flushSubscriptions();
+        if (this.connectTimeoutTimer) {
+          clearTimeout(this.connectTimeoutTimer);
+          this.connectTimeoutTimer = null;
+        }
+        if (this.silentAuthConfirmTimer) {
+          clearTimeout(this.silentAuthConfirmTimer);
+          this.silentAuthConfirmTimer = null;
+        }
+        if (!this.isAuthenticated) {
+          this.isAuthenticated = true;
+          this.reconnectAttempts = 0;
+          useLiveQuoteStore.getState().setStreamState('LIVE', null);
+          this.log(
+            `WS auth success (conn=${authRes.data?.connectionId ?? 'ok'})`
+          );
+          this.startHeartbeat();
+          this.flushSubscriptions();
+        }
       } else {
+        if (this.silentAuthConfirmTimer) {
+          clearTimeout(this.silentAuthConfirmTimer);
+          this.silentAuthConfirmTimer = null;
+        }
         this.isAuthenticated = false;
         const reason = String(authRes.data || 'Xác thực WS thất bại');
         useLiveQuoteStore.getState().setStreamState('ERROR', reason);
@@ -591,6 +672,14 @@ class VpbankWsService implements IVpbankWsService {
 
   private clearTimers(): void {
     this.stopHeartbeat();
+    if (this.connectTimeoutTimer) {
+      clearTimeout(this.connectTimeoutTimer);
+      this.connectTimeoutTimer = null;
+    }
+    if (this.silentAuthConfirmTimer) {
+      clearTimeout(this.silentAuthConfirmTimer);
+      this.silentAuthConfirmTimer = null;
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

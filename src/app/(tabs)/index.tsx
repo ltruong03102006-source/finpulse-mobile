@@ -1,9 +1,9 @@
+import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { Sliders, SunMoon } from 'lucide-react-native';
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -82,6 +82,8 @@ export default function MarketTabScreen() {
   const scenario = useScenarioStore((s) => s.scenario);
   const streamState = useLiveQuoteStore((s) => s.streamState);
   const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
+  const restMode = useLiveQuoteStore((s) => s.restMode);
+  const restNotice = useLiveQuoteStore((s) => s.restNotice);
   const watchlistSymbols = useWatchlistStore((s) => s.symbols);
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
 
@@ -102,7 +104,7 @@ export default function MarketTabScreen() {
   }, [instrumentsQuery.data]);
 
   const loadedSymbols = useMemo(
-    () => instruments.map((item) => item.symbol),
+    () => instruments.slice(0, 50).map((item) => item.symbol),
     [instruments]
   );
 
@@ -186,6 +188,25 @@ export default function MarketTabScreen() {
           onOpenFilterModal={() => router.push('/modals/filter')}
         />
 
+        {restMode === 'FALLBACK_MOCK' && restNotice ? (
+          <View
+            style={[
+              styles.scenarioPill,
+              {
+                backgroundColor: palette.bg.surface,
+                borderColor: palette.border.strong,
+              },
+            ]}
+          >
+            <Text
+              style={[styles.scenarioText, { color: palette.text.secondary }]}
+              numberOfLines={2}
+            >
+              {restNotice}
+            </Text>
+          </View>
+        ) : null}
+
         {scenario !== 'default' ? (
           <Pressable
             onPress={() => router.push('/modals/scenario-switcher')}
@@ -218,14 +239,9 @@ export default function MarketTabScreen() {
           />
         </View>
       ) : (
-        <FlatList
+        <FlashList
           data={instruments}
           keyExtractor={(item) => item.symbol}
-          getItemLayout={(_, index) => ({
-            length: MARKET_ROW_HEIGHT,
-            offset: MARKET_ROW_HEIGHT * index,
-            index,
-          })}
           refreshControl={
             <RefreshControl
               refreshing={instrumentsQuery.isRefetching}

@@ -6,6 +6,8 @@ const MAX_RECENT_LOGS = 20;
 interface LiveQuoteState {
   quotesBySymbol: Record<string, LiveQuote>;
   streamState: StreamConnectionState;
+  restMode: 'LIVE_REST' | 'FALLBACK_MOCK';
+  restNotice: string | null;
   subscribedSymbols: string[];
   lastError: string | null;
   lastUpdatedAt: string | null;
@@ -14,6 +16,10 @@ interface LiveQuoteState {
   lastTickAt: string | null;
   recentLogs: string[];
   setStreamState: (state: StreamConnectionState, error?: string | null) => void;
+  setRestStatus: (
+    restMode: 'LIVE_REST' | 'FALLBACK_MOCK',
+    restNotice?: string | null
+  ) => void;
   setSubscribedSymbols: (symbols: string[]) => void;
   upsertQuote: (quote: LiveQuote, options?: { countAsTick?: boolean }) => void;
   upsertManyQuotes: (quotes: LiveQuote[]) => void;
@@ -33,6 +39,8 @@ function formatLogTime(): string {
 export const useLiveQuoteStore = create<LiveQuoteState>()((set) => ({
   quotesBySymbol: {},
   streamState: 'OFFLINE',
+  restMode: 'FALLBACK_MOCK',
+  restNotice: null,
   subscribedSymbols: [],
   lastError: null,
   lastUpdatedAt: null,
@@ -44,6 +52,11 @@ export const useLiveQuoteStore = create<LiveQuoteState>()((set) => ({
     set({
       streamState,
       lastError: error,
+    }),
+  setRestStatus: (restMode, restNotice = null) =>
+    set({
+      restMode,
+      restNotice,
     }),
   setSubscribedSymbols: (subscribedSymbols) => set({ subscribedSymbols }),
   upsertQuote: (quote, options = {}) =>

@@ -27,6 +27,13 @@ export function CorporateActionRow({
   const { palette } = usePalette();
   const { exchange, ticker } = parseInstrumentSymbol(action.symbol);
   const isCash = action.action_type === 'cash_dividend';
+  const hasCash = Number(action.cash_amount) > 0;
+  const hasSplit = Number(action.split_numerator) > 0;
+  const badgeLabel = isCash
+    ? 'Cổ tức tiền mặt'
+    : hasSplit
+      ? 'Cổ phiếu thưởng'
+      : 'Sự kiện doanh nghiệp';
 
   return (
     <Pressable onPress={() => onPressSymbol?.(action.symbol)}>
@@ -56,7 +63,7 @@ export function CorporateActionRow({
           </View>
 
           <Badge
-            label={isCash ? 'Cổ tức tiền mặt' : 'Cổ phiếu thưởng'}
+            label={badgeLabel}
             color={isCash ? palette.stock.up : palette.accent.brand}
             backgroundColor={
               isCash ? palette.stock.upBg : palette.accent.brandSoft
@@ -66,10 +73,13 @@ export function CorporateActionRow({
         </View>
 
         <View style={styles.valueRow}>
-          <Text style={[styles.actionId, { color: palette.text.muted }]}>
+          <Text
+            style={[styles.actionId, { color: palette.text.secondary }]}
+            numberOfLines={2}
+          >
             {action.action_id}
           </Text>
-          {isCash ? (
+          {isCash && hasCash ? (
             <Text
               style={[
                 styles.amount,
@@ -79,7 +89,7 @@ export function CorporateActionRow({
             >
               {formatVndPrice(action.cash_amount)} {action.currency}/cp
             </Text>
-          ) : (
+          ) : hasSplit ? (
             <Text
               style={[
                 styles.amount,
@@ -89,7 +99,7 @@ export function CorporateActionRow({
             >
               Tỷ lệ {action.split_numerator}:{action.split_denominator}
             </Text>
-          )}
+          ) : null}
         </View>
 
         <View
@@ -186,7 +196,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   actionId: {
-    fontSize: 11,
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    paddingRight: spacing.sm,
   },
   amount: {
     fontSize: typography.sizes.md,

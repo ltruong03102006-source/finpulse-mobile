@@ -72,6 +72,10 @@ export default function RootLayout() {
               name="modals/scenario-switcher"
               options={{ presentation: 'modal', headerShown: false }}
             />
+            <Stack.Screen
+              name="modals/add-watchlist"
+              options={{ presentation: 'modal', headerShown: false }}
+            />
           </Stack>
         </ThemeProvider>
       </QueryClientProvider>

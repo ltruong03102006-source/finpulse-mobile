@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { marketApi } from '@/services/mockApi';
+import { marketDataService } from '@/services/marketDataService';
 import { useLiveQuoteStore, useScenarioStore } from '@/store';
 import type {
   CorporateActionsQueryParams,
@@ -18,6 +18,10 @@ import type {
   PaginatedResponse,
   Quote,
 } from '@/types';
+import {
+  deriveTechnicalSignal,
+  type TechnicalAnalysisResult,
+} from '@/utils/technicalIndicators';
 
 /**
  * Infinite cursor-paginated query for market instruments.
@@ -36,7 +40,7 @@ export function useInstrumentsQuery(params: Omit<InstrumentQueryParams, 'cursor'
     queryKey: ['instruments', params, scenario, dataSourceMode],
     initialPageParam: null,
     queryFn: ({ pageParam }) =>
-      marketApi.listInstruments({
+      marketDataService.listInstruments({
         ...params,
         cursor: pageParam,
       }),
@@ -60,7 +64,7 @@ export function useQuotesSnapshotQuery(
 
   const query = useQuery({
     queryKey: ['quotes', sortedKey, interval, scenario, dataSourceMode],
-    queryFn: () => marketApi.getQuotes(symbols, interval),
+    queryFn: () => marketDataService.getQuotes(symbols, interval),
     enabled: symbols.length > 0,
   });
 
@@ -85,7 +89,7 @@ export function useInstrumentDetailQuery(symbol: string) {
 
   const query = useQuery({
     queryKey: ['instrument-detail', symbol, scenario, dataSourceMode],
-    queryFn: () => marketApi.getInstrumentDetail(symbol),
+    queryFn: () => marketDataService.getInstrumentDetail(symbol),
     enabled: Boolean(symbol),
   });
 
@@ -112,7 +116,7 @@ export function useOhlcvQuery(params: OhlcvQueryParams) {
 
   return useQuery({
     queryKey: ['ohlcv', params, scenario, dataSourceMode],
-    queryFn: () => marketApi.getOhlcv(params),
+    queryFn: () => marketDataService.getOhlcv(params),
     enabled: Boolean(params.symbol),
   });
 }
@@ -123,7 +127,7 @@ export function useFundamentalsQuery(params: FundamentalsQueryParams) {
 
   return useQuery({
     queryKey: ['fundamentals', params, scenario, dataSourceMode],
-    queryFn: () => marketApi.getFundamentals(params),
+    queryFn: () => marketDataService.getFundamentals(params),
     enabled: Boolean(params.symbol),
   });
 }
@@ -134,7 +138,7 @@ export function useRatiosQuery(symbol: string) {
 
   return useQuery({
     queryKey: ['ratios', symbol, scenario, dataSourceMode],
-    queryFn: () => marketApi.getRatios(symbol),
+    queryFn: () => marketDataService.getRatios(symbol),
     enabled: Boolean(symbol),
   });
 }
@@ -147,7 +151,7 @@ export function useCorporateActionsQuery(
 
   return useQuery({
     queryKey: ['corporate-actions', params, scenario, dataSourceMode],
-    queryFn: () => marketApi.getCorporateActions(params),
+    queryFn: () => marketDataService.getCorporateActions(params),
   });
 }
 
@@ -158,8 +162,8 @@ export function useSystemStatusQuery() {
     queryKey: ['system-status', scenario],
     queryFn: async () => {
       const [health, readiness] = await Promise.all([
-        marketApi.getHealth(),
-        marketApi.getReadiness(),
+        marketDataService.getHealth(),
+        marketDataService.getReadiness(),
       ]);
       return { health, readiness };
     },
@@ -175,4 +179,25 @@ export function useMergedQuote(
 ): LiveQuote | Quote | null {
   const live = useLiveQuoteStore((s) => s.quotesBySymbol[symbol]);
   return live ?? fallbackQuote ?? null;
+}
+
+/**
+ * Dynamically calculates MA20, RSI(14), Volume Spike, and Signal from OHLCV + live quote.
+ */
+export function useTechnicalSignal(symbol: string): {
+  analysis: TechnicalAnalysisResult;
+  isLoading: boolean;
+} {
+  const ohlcvQuery = useOhlcvQuery({ symbol, interval: '1d' });
+  const liveQuote = useLiveQuoteStore((s) => s.quotesBySymbol[symbol]);
+
+  const analysis = deriveTechnicalSignal(
+    ohlcvQuery.data?.data ?? [],
+    liveQuote ?? null
+  );
+
+  return {
+    analysis,
+    isLoading: ohlcvQuery.isLoading,
+  };
 }
