@@ -210,9 +210,13 @@ class VpbankWsService implements IVpbankWsService {
       };
 
       ws.onerror = () => {
-        const msg = 'Lỗi kết nối VPBankS WebSocket';
-        useLiveQuoteStore.getState().setStreamState('ERROR', msg);
-        this.log(`WS error: ${msg}`);
+        if (!this.isAuthenticated) {
+          const msg = 'Lỗi kết nối VPBankS WebSocket';
+          useLiveQuoteStore.getState().setStreamState('ERROR', msg);
+          this.log(`WS error: ${msg}`);
+        } else {
+          this.log('WS connection interrupted -> will reconnect');
+        }
       };
 
       ws.onclose = (event) => {
@@ -575,11 +579,17 @@ class VpbankWsService implements IVpbankWsService {
       clearTimeout(this.reconnectTimer);
     }
     const baseDelay = Math.min(
-      1000 * Math.pow(2, this.reconnectAttempts),
+      1500 * Math.pow(2, this.reconnectAttempts),
       MAX_BACKOFF_MS
     );
     const jitter = Math.floor(Math.random() * 500);
     this.reconnectAttempts += 1;
+
+    if (this.reconnectAttempts >= 4) {
+      this.log('WS reconnect limit reached -> fallback MOCK');
+      this.startMockStream('Mất kết nối WS liên tục — tạm chuyển MOCK');
+      return;
+    }
 
     const msg = `Đang thử kết nối lại (lần ${this.reconnectAttempts})...`;
     useLiveQuoteStore.getState().setStreamState('RECONNECTING', msg);

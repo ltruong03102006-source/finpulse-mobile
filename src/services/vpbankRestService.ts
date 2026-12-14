@@ -136,6 +136,23 @@ function toOptStr(val: number | string | null | undefined): string | undefined {
 class VpbankRestService {
   private cachedToken: CachedToken | null = null;
   private pendingTokenPromise: Promise<string | null> | null = null;
+  private lastRequestAtMs = 0;
+  private rateLimitQueue: Promise<void> = Promise.resolve();
+
+  private async waitRateLimitSlot(): Promise<void> {
+    const minIntervalMs = 220; // Keep safely below VPBankS 5 RPS limit
+    const run = this.rateLimitQueue.then(async () => {
+      const elapsed = Date.now() - this.lastRequestAtMs;
+      if (elapsed < minIntervalMs) {
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, minIntervalMs - elapsed)
+        );
+      }
+      this.lastRequestAtMs = Date.now();
+    });
+    this.rateLimitQueue = run.catch(() => {});
+    await run;
+  }
 
   private getApiBaseUrl(): string {
     return (
@@ -275,6 +292,8 @@ class VpbankRestService {
     const qs = search.toString();
     const url = `${this.getApiBaseUrl()}${path}${qs ? `?${qs}` : ''}`;
 
+    await this.waitRateLimitSlot();
+
     const response = await fetch(url, {
       method: 'GET',
       headers: {
@@ -287,6 +306,11 @@ class VpbankRestService {
     if (response.status === 401 && allowRetry) {
       this.cachedToken = null;
       await this.getValidAccessToken(true);
+      return this.getJson<T>(path, query, false);
+    }
+
+    if (response.status === 429 && allowRetry) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 1000));
       return this.getJson<T>(path, query, false);
     }
 

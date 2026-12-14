@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import {
   useInstrumentsQuery,
+  useQuotesSnapshotQuery,
   useSyncStreamSymbols,
   useTechnicalSignal,
 } from '@/hooks';
@@ -89,6 +90,7 @@ export default function SignalsTabScreen() {
     () => instruments.map((i) => i.symbol),
     [instruments]
   );
+  useQuotesSnapshotQuery(symbols, '1d');
   useSyncStreamSymbols(symbols);
 
   return (

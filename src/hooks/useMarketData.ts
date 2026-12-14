@@ -66,6 +66,7 @@ export function useQuotesSnapshotQuery(
     queryKey: ['quotes', sortedKey, interval, scenario, dataSourceMode],
     queryFn: () => marketDataService.getQuotes(symbols, interval),
     enabled: symbols.length > 0,
+    staleTime: 60_000,
   });
 
   useEffect(() => {
