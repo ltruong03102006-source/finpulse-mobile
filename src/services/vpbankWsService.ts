@@ -19,18 +19,30 @@ import type { IVpbankWsService } from './types';
 const DEFAULT_VPBANKS_WS_URL =
   'ws://neoapi.vpbanks.com.vn/stock-stream/broker';
 const HEARTBEAT_INTERVAL_MS = 25_000;
-const MOCK_TICK_INTERVAL_MS = 2_500;
+const MOCK_TICK_INTERVAL_MS = 2_000;
 const MAX_BACKOFF_MS = 30_000;
+
+function redactTokenInText(text: string, token?: string): string {
+  let out = text;
+  if (token && token.length > 6) {
+    out = out.split(token).join('***REDACTED***');
+  }
+  return out.replace(
+    /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.?[A-Za-z0-9_-]*/g,
+    '***JWT***'
+  );
+}
 
 /**
  * VPBankS NEO OpenAPI WebSocket Adapter (docs/VPBANKS_WS_DOCS.md).
  * Manages JWT auth handshake, dynamic `stockInfo` subscriptions,
- * heartbeat, exponential backoff reconnect, and graceful OFFLINE/MOCK fallback.
+ * heartbeat, exponential backoff reconnect, and graceful MOCK/OFFLINE fallback.
  */
 class VpbankWsService implements IVpbankWsService {
   private socket: WebSocket | null = null;
   private isAuthenticated = false;
   private intentionalClose = false;
+  private forcedMockOverride = false;
   private reconnectAttempts = 0;
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,6 +64,9 @@ class VpbankWsService implements IVpbankWsService {
   }
 
   private getStreamMode(): 'auto' | 'mock' | 'offline' {
+    if (this.forcedMockOverride) {
+      return 'mock';
+    }
     const scenarioState = useScenarioStore.getState();
     if (
       scenarioState.mockLiveTickerEnabled ||
@@ -66,6 +81,11 @@ class VpbankWsService implements IVpbankWsService {
     return 'auto';
   }
 
+  private log(message: string): void {
+    const safe = redactTokenInText(message, this.getJwtToken());
+    useLiveQuoteStore.getState().appendLog(safe);
+  }
+
   public connect(): void {
     const mode = this.getStreamMode();
     const store = useLiveQuoteStore.getState();
@@ -74,6 +94,7 @@ class VpbankWsService implements IVpbankWsService {
 
     if (mode === 'offline') {
       store.setStreamState('OFFLINE', null);
+      this.log('Stream mode: OFFLINE');
       return;
     }
 
@@ -84,7 +105,6 @@ class VpbankWsService implements IVpbankWsService {
 
     const token = this.getJwtToken();
     if (!token) {
-      // No JWT token/key configured in .env -> gracefully fall back to MOCK stream
       this.startMockStream('Chưa cấu hình JWT token trong .env — đang chạy MOCK');
       return;
     }
@@ -103,17 +123,18 @@ class VpbankWsService implements IVpbankWsService {
       this.reconnectAttempts > 0 ? 'RECONNECTING' : 'CONNECTING',
       null
     );
+    this.log(`Connecting WS: ${this.getWsUrl()}`);
 
     try {
       const ws = new WebSocket(this.getWsUrl());
       this.socket = ws;
 
       ws.onopen = () => {
-        // Step 1 (Section 6.1): Send JWT auth payload
         const authMsg: VpbankAuthRequest = {
           action: 'auth',
           data: token,
         };
+        this.log('WS open -> sent auth (token: ***REDACTED***)');
         ws.send(JSON.stringify(authMsg));
       };
 
@@ -122,24 +143,30 @@ class VpbankWsService implements IVpbankWsService {
       };
 
       ws.onerror = () => {
-        useLiveQuoteStore
-          .getState()
-          .setStreamState('ERROR', 'Lỗi kết nối VPBankS WebSocket');
+        const msg = 'Lỗi kết nối VPBankS WebSocket';
+        useLiveQuoteStore.getState().setStreamState('ERROR', msg);
+        this.log(`WS error: ${msg}`);
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         this.socket = null;
         this.isAuthenticated = false;
         this.subscribedTickers.clear();
         this.stopHeartbeat();
 
         if (this.intentionalClose) {
-          useLiveQuoteStore.getState().setStreamState('OFFLINE', null);
+          this.log('WS closed intentionally');
+          if (!this.forcedMockOverride) {
+            useLiveQuoteStore.getState().setStreamState('OFFLINE', null);
+          }
           return;
         }
+        this.log(`WS closed (code=${event?.code ?? 'unknown'})`);
         this.scheduleReconnect();
       };
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'WS init failed';
+      this.log(`WS exception: ${msg}`);
       this.scheduleReconnect();
     }
   }
@@ -160,6 +187,63 @@ class VpbankWsService implements IVpbankWsService {
 
     this.isAuthenticated = false;
     useLiveQuoteStore.getState().setStreamState('OFFLINE', null);
+  }
+
+  public reconnectLive(): void {
+    this.forcedMockOverride = false;
+    useScenarioStore.getState().setMockLiveTickerEnabled(false);
+    this.reconnectAttempts = 0;
+    this.disconnect();
+    this.log('Manual Reconnect WS triggered');
+    this.connect();
+  }
+
+  public forceMockMode(): void {
+    this.forcedMockOverride = true;
+    this.intentionalClose = true;
+    this.clearTimers();
+    this.subscribedTickers.clear();
+
+    if (this.socket) {
+      try {
+        this.socket.close();
+      } catch {
+        // Ignore
+      }
+      this.socket = null;
+    }
+
+    this.isAuthenticated = false;
+    this.log('Forced MOCK mode enabled');
+    this.startMockStream('Đã chuyển thủ công sang chế độ MOCK');
+  }
+
+  public toggleDemoTicker(): boolean {
+    const scenarioStore = useScenarioStore.getState();
+    const next = !scenarioStore.mockLiveTickerEnabled;
+    scenarioStore.setMockLiveTickerEnabled(next);
+
+    if (next) {
+      this.forcedMockOverride = true;
+      if (this.socket) {
+        this.intentionalClose = true;
+        try {
+          this.socket.close();
+        } catch {
+          // Ignore
+        }
+        this.socket = null;
+      }
+      this.log('Demo Ticker ON (2s interval)');
+      this.startMockStream('Demo Ticker đang chạy mỗi 2 giây');
+    } else {
+      if (this.mockTimer) {
+        clearInterval(this.mockTimer);
+        this.mockTimer = null;
+      }
+      this.log('Demo Ticker PAUSED');
+    }
+    return next;
   }
 
   public subscribe(symbols: string[]): void {
@@ -195,12 +279,10 @@ class VpbankWsService implements IVpbankWsService {
         listId: tickersToUnsub,
       };
       this.socket.send(JSON.stringify(msg));
+      this.log(`Unsubscribed stockInfo: ${tickersToUnsub.join(', ')}`);
     }
   }
 
-  /**
-   * Synchronizes active subscriptions with the exact list of symbols currently visible on screen.
-   */
   public syncSubscriptions(visibleSymbols: string[]): void {
     const nextSet = new Set(visibleSymbols);
     const toRemove = Array.from(this.activeSymbols).filter(
@@ -220,9 +302,6 @@ class VpbankWsService implements IVpbankWsService {
     }
   }
 
-  /**
-   * Simulates the `resync_required` recovery flow defined in scenarios/websocket-resync-required.json.
-   */
   public async triggerMockResync(): Promise<void> {
     const store = useLiveQuoteStore.getState();
     const resyncMsg = sanitizePayload(wsResyncRaw as MockWsMessage, {
@@ -230,6 +309,7 @@ class VpbankWsService implements IVpbankWsService {
     });
     if (resyncMsg.type === 'resync_required') {
       store.setStreamState('RECONNECTING', 'Đang đồng bộ snapshot REST...');
+      this.log('WS resync_required -> fetching REST /quotes snapshot');
       const targets =
         this.activeSymbols.size > 0
           ? Array.from(this.activeSymbols)
@@ -246,13 +326,15 @@ class VpbankWsService implements IVpbankWsService {
           this.getStreamMode() === 'mock' ? 'MOCK' : 'LIVE',
           null
         );
+        this.log(`Snapshot restored (${liveQuotes.length} quotes)`);
       } catch {
         store.setStreamState('OFFLINE', 'Không thể đồng bộ lại snapshot');
+        this.log('Snapshot resync failed -> OFFLINE');
       }
     }
   }
 
-  private handleRawMessage(raw: string): void {
+  public handleRawMessage(raw: string): void {
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -271,18 +353,20 @@ class VpbankWsService implements IVpbankWsService {
         this.isAuthenticated = true;
         this.reconnectAttempts = 0;
         useLiveQuoteStore.getState().setStreamState('LIVE', null);
+        this.log(
+          `WS auth success (conn=${authRes.data?.connectionId ?? 'ok'})`
+        );
         this.startHeartbeat();
         this.flushSubscriptions();
       } else {
         this.isAuthenticated = false;
-        useLiveQuoteStore
-          .getState()
-          .setStreamState('ERROR', authRes.data || 'Xác thực WS thất bại');
+        const reason = String(authRes.data || 'Xác thực WS thất bại');
+        useLiveQuoteStore.getState().setStreamState('ERROR', reason);
+        this.log(`WS auth error: ${reason}`);
       }
       return;
     }
 
-    // Handle `stockInfo` tick payload (direct object or `{ channel: 'stockInfo', data: ... }`)
     const payload =
       safeData.channel === 'stockInfo' &&
       safeData.data &&
@@ -296,6 +380,11 @@ class VpbankWsService implements IVpbankWsService {
       const normalized = this.normalizeStockInfo(payload);
       if (normalized) {
         useLiveQuoteStore.getState().upsertQuote(normalized);
+        if (this.isAuthenticated) {
+          this.log(
+            `WS tick ${payload.symbol}: ${normalized.close} (${normalized.percentPriceChange ?? '--'}%)`
+          );
+        }
       }
     }
   }
@@ -376,6 +465,7 @@ class VpbankWsService implements IVpbankWsService {
         listId: tickersToSub,
       };
       this.socket.send(JSON.stringify(msg));
+      this.log(`Subscribed stockInfo: ${tickersToSub.join(', ')}`);
     }
   }
 
@@ -410,12 +500,9 @@ class VpbankWsService implements IVpbankWsService {
     const jitter = Math.floor(Math.random() * 500);
     this.reconnectAttempts += 1;
 
-    useLiveQuoteStore
-      .getState()
-      .setStreamState(
-        'RECONNECTING',
-        `Đang thử kết nối lại (lần ${this.reconnectAttempts})...`
-      );
+    const msg = `Đang thử kết nối lại (lần ${this.reconnectAttempts})...`;
+    useLiveQuoteStore.getState().setStreamState('RECONNECTING', msg);
+    this.log(msg);
 
     this.reconnectTimer = setTimeout(() => {
       if (!this.intentionalClose) {
@@ -439,15 +526,25 @@ class VpbankWsService implements IVpbankWsService {
       stripMeta: true,
     });
     if (baseQuoteEvent.type === 'quote') {
-      store.upsertQuote({
-        ...baseQuoteEvent.data,
-        source: 'mock_stream',
-        updatedAt: new Date().toISOString(),
-      });
+      store.upsertQuote(
+        {
+          ...baseQuoteEvent.data,
+          source: 'mock_stream',
+          updatedAt: new Date().toISOString(),
+        },
+        { countAsTick: false }
+      );
     }
+
+    this.log(notice ?? 'MOCK stream initialized');
 
     if (this.mockTimer) {
       clearInterval(this.mockTimer);
+      this.mockTimer = null;
+    }
+
+    if (!useScenarioStore.getState().mockLiveTickerEnabled) {
+      return;
     }
 
     this.mockTimer = setInterval(() => {
@@ -488,6 +585,7 @@ class VpbankWsService implements IVpbankWsService {
           updatedAt: new Date().toISOString(),
         });
       }
+      this.log(`Mock ticker updated ${targets.length} symbols`);
     }, MOCK_TICK_INTERVAL_MS);
   }
 
