@@ -84,8 +84,8 @@ class VpbankWsService implements IVpbankWsService {
 
     const token = this.getJwtToken();
     if (!token) {
-      // No JWT token configured in .env -> safe fallback to static snapshot
-      store.setStreamState('OFFLINE', 'Chưa cấu hình JWT token trong .env');
+      // No JWT token/key configured in .env -> gracefully fall back to MOCK stream
+      this.startMockStream('Chưa cấu hình JWT token trong .env — đang chạy MOCK');
       return;
     }
 
@@ -424,13 +424,15 @@ class VpbankWsService implements IVpbankWsService {
     }, baseDelay + jitter);
   }
 
-  private startMockStream(): void {
+  private startMockStream(notice: string | null = null): void {
     const store = useLiveQuoteStore.getState();
     const connectedMsg = sanitizePayload(wsConnectedRaw as MockWsMessage, {
       stripMeta: true,
     });
     if (connectedMsg.type === 'connected') {
-      store.setStreamState('MOCK', null);
+      store.setStreamState('MOCK', notice);
+    } else {
+      store.setStreamState('MOCK', notice);
     }
 
     const baseQuoteEvent = sanitizePayload(wsQuoteEventRaw as MockWsMessage, {
