@@ -11,6 +11,13 @@ import { usePalette } from '@/theme/usePalette';
 import type { ExchangeCode, InstrumentSortField } from '@/types';
 
 const EXCHANGES: Array<ExchangeCode | 'ALL'> = ['ALL', 'HOSE', 'HNX', 'UPCOM'];
+const SECTORS: string[] = [
+  'ALL',
+  'Consumer Defensive',
+  'Technology',
+  'Real Estate',
+  'Industrials',
+];
 const SORT_OPTIONS: Array<{ field: InstrumentSortField; label: string }> = [
   { field: 'symbol', label: 'Mã chứng khoán (A-Z)' },
   { field: 'close', label: 'Giá khớp' },
@@ -24,6 +31,10 @@ export default function FilterModalScreen() {
 
   const exchange = useFilterStore((s) => s.exchange);
   const setExchange = useFilterStore((s) => s.setExchange);
+  const sector = useFilterStore((s) => s.sector);
+  const setSector = useFilterStore((s) => s.setSector);
+  const hasQuoteOnly = useFilterStore((s) => s.hasQuoteOnly);
+  const setHasQuoteOnly = useFilterStore((s) => s.setHasQuoteOnly);
   const sortBy = useFilterStore((s) => s.sortBy);
   const sortDir = useFilterStore((s) => s.sortDir);
   const setSort = useFilterStore((s) => s.setSort);
@@ -86,6 +97,80 @@ export default function FilterModalScreen() {
               );
             })}
           </View>
+        </Card>
+
+        <Card style={styles.section}>
+          <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
+            NHÓM NGÀNH (SECTOR)
+          </Text>
+          <View style={styles.chipsRow}>
+            {SECTORS.map((sec) => {
+              const active = sector === sec;
+              return (
+                <Pressable
+                  key={sec}
+                  onPress={() => setSector(sec)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: active
+                        ? palette.accent.brandSoft
+                        : palette.bg.elevated,
+                      borderColor: active
+                        ? palette.accent.brand
+                        : palette.border.subtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: active
+                        ? palette.accent.brand
+                        : palette.text.primary,
+                      fontWeight: '700',
+                      fontSize: typography.sizes.xs,
+                    }}
+                  >
+                    {sec === 'ALL' ? 'Tất cả ngành' : sec}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Pressable
+            onPress={() => setHasQuoteOnly(!hasQuoteOnly)}
+            style={[
+              styles.sortRow,
+              {
+                backgroundColor: hasQuoteOnly
+                  ? palette.stock.upBg
+                  : palette.bg.elevated,
+                borderColor: hasQuoteOnly
+                  ? palette.stock.up
+                  : palette.border.subtle,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: hasQuoteOnly ? palette.stock.up : palette.text.primary,
+                fontWeight: '700',
+                fontSize: typography.sizes.sm,
+              }}
+            >
+              Chỉ hiển thị mã có dữ liệu giá
+            </Text>
+            <Text
+              style={{
+                color: hasQuoteOnly ? palette.stock.up : palette.text.muted,
+                fontWeight: '700',
+                fontSize: typography.sizes.xs,
+              }}
+            >
+              {hasQuoteOnly ? 'BẬT' : 'TẮT'}
+            </Text>
+          </Pressable>
         </Card>
 
         <Card style={styles.section}>

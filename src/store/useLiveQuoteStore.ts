@@ -54,7 +54,7 @@ export const useLiveQuoteStore = create<LiveQuoteState>()((set) => ({
         existing &&
         existing.source === 'ws_live' &&
         quote.source === 'snapshot' &&
-        existing.data_revision > quote.data_revision
+        existing.data_revision >= quote.data_revision
       ) {
         return state;
       }
@@ -93,7 +93,7 @@ export const useLiveQuoteStore = create<LiveQuoteState>()((set) => ({
           existing &&
           existing.source === 'ws_live' &&
           quote.source === 'snapshot' &&
-          existing.data_revision > quote.data_revision
+          existing.data_revision >= quote.data_revision
         ) {
           continue;
         }

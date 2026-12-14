@@ -1,58 +1,69 @@
 import { useRouter } from 'expo-router';
 import { Sliders, SunMoon } from 'lucide-react-native';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ExchangeFilterChips, MarketTickerRow } from '@/components/market';
 import {
-  Card,
+  ExchangeFilterChips,
+  MARKET_ROW_HEIGHT,
+  MarketTickerRow,
+  TopMoversStrip,
+} from '@/components/market';
+import {
+  EmptyState,
+  ErrorBanner,
   MarketRowSkeleton,
   SearchInput,
   StreamStatusBadge,
 } from '@/components/ui';
 import {
+  useDebounce,
+  useInstrumentsQuery,
+  useQuotesSnapshotQuery,
+  useSyncStreamSymbols,
+} from '@/hooks';
+import {
   useFilterStore,
   useLiveQuoteStore,
+  useScenarioStore,
   useWatchlistStore,
 } from '@/store';
-import { spacing, typography } from '@/theme/tokens';
+import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import type { InstrumentProfile, Quote } from '@/types';
+import type { InstrumentProfile } from '@/types';
 
-const PREVIEW_PROFILE: InstrumentProfile = {
-  symbol: 'HOSE:VNM',
-  company_name: 'Vietnam Dairy Products JSC',
-  instrument_type: 'stock',
-  exchange_code: 'HOSE',
-  country_code: 'VN',
-  currency: 'VND',
-  sector: 'Consumer Defensive',
-  industry: 'Dairy Products',
-  website: 'https://www.vinamilk.com.vn',
-  listing_status: 'listed',
-  profile_as_of: '2026-12-14',
-  data_revision: 1,
-};
+const ConnectedMarketRow = React.memo(function ConnectedMarketRow({
+  profile,
+  isWatched,
+  onToggleWatchlist,
+  onPress,
+}: {
+  profile: InstrumentProfile;
+  isWatched: boolean;
+  onToggleWatchlist: (symbol: string) => void;
+  onPress: (symbol: string) => void;
+}) {
+  const quote = useLiveQuoteStore((s) => s.quotesBySymbol[profile.symbol]);
+  return (
+    <MarketTickerRow
+      profile={profile}
+      quote={quote}
+      isWatched={isWatched}
+      onToggleWatchlist={onToggleWatchlist}
+      onPress={onPress}
+    />
+  );
+});
 
-const PREVIEW_QUOTE: Quote = {
-  symbol: 'HOSE:VNM',
-  interval: '1d',
-  bar_start: '2026-12-14T02:00:00Z',
-  price_basis: 'unadjusted',
-  currency: 'VND',
-  open: '68200',
-  high: '68900',
-  low: '67800',
-  close: '68600',
-  volume: '3245000',
-  data_revision: 1,
-};
-
-/**
- * Milestone 2 Navigation Shell for Market Tab.
- * Full API query hooks and FlashList rendering will be wired in Milestone 3-4.
- */
 export default function MarketTabScreen() {
   const router = useRouter();
   const { palette, toggleTheme } = usePalette();
@@ -61,25 +72,66 @@ export default function MarketTabScreen() {
   const setSearchQuery = useFilterStore((s) => s.setSearchQuery);
   const exchange = useFilterStore((s) => s.exchange);
   const setExchange = useFilterStore((s) => s.setExchange);
+  const sector = useFilterStore((s) => s.sector);
   const hasQuoteOnly = useFilterStore((s) => s.hasQuoteOnly);
   const setHasQuoteOnly = useFilterStore((s) => s.setHasQuoteOnly);
+  const sortBy = useFilterStore((s) => s.sortBy);
+  const sortDir = useFilterStore((s) => s.sortDir);
+  const resetFilters = useFilterStore((s) => s.resetFilters);
 
+  const scenario = useScenarioStore((s) => s.scenario);
   const streamState = useLiveQuoteStore((s) => s.streamState);
   const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
-  const liveVnm = useLiveQuoteStore((s) => s.quotesBySymbol['HOSE:VNM']);
-
   const watchlistSymbols = useWatchlistStore((s) => s.symbols);
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
+
+  const debouncedQuery = useDebounce(searchQuery, 220);
+
+  const instrumentsQuery = useInstrumentsQuery({
+    q: debouncedQuery,
+    exchange,
+    sector,
+    hasQuoteOnly,
+    sortBy,
+    sortDir,
+  });
+
+  const instruments = useMemo(() => {
+    const pages = instrumentsQuery.data?.pages ?? [];
+    return pages.flatMap((page) => page.data);
+  }, [instrumentsQuery.data]);
+
+  const loadedSymbols = useMemo(
+    () => instruments.map((item) => item.symbol),
+    [instruments]
+  );
+
+  const quotesQuery = useQuotesSnapshotQuery(loadedSymbols, '1d');
+  useSyncStreamSymbols(loadedSymbols);
+
+  const handleRefresh = () => {
+    instrumentsQuery.refetch();
+    if (loadedSymbols.length > 0) {
+      quotesQuery.refetch();
+    }
+  };
+
+  const handleOpenDetail = (symbol: string) => {
+    router.push({
+      pathname: '/instrument/[symbol]',
+      params: { symbol },
+    });
+  };
+
+  const isInitialLoading = instrumentsQuery.isLoading;
+  const isError = instrumentsQuery.isError;
 
   return (
     <SafeAreaView
       edges={['top']}
       style={[styles.safe, { backgroundColor: palette.bg.primary }]}
     >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.topSection}>
         <View style={styles.header}>
           <View>
             <Text style={[styles.brand, { color: palette.text.primary }]}>
@@ -134,33 +186,134 @@ export default function MarketTabScreen() {
           onOpenFilterModal={() => router.push('/modals/filter')}
         />
 
-        <Card noPadding style={styles.listCard}>
-          <View
+        {scenario !== 'default' ? (
+          <Pressable
+            onPress={() => router.push('/modals/scenario-switcher')}
             style={[
-              styles.listHeader,
-              { borderBottomColor: palette.border.subtle },
+              styles.scenarioPill,
+              {
+                backgroundColor: palette.stock.refBg,
+                borderColor: palette.stock.ref,
+              },
             ]}
           >
-            <Text style={[styles.listTitle, { color: palette.text.secondary }]}>
-              MÃ TIÊU BIỂU (SHELL PREVIEW)
+            <Text style={[styles.scenarioText, { color: palette.stock.ref }]}>
+              QA Scenario đang bật: {scenario} (chạm để đổi)
             </Text>
-          </View>
+          </Pressable>
+        ) : null}
+      </View>
 
-          <MarketTickerRow
-            profile={PREVIEW_PROFILE}
-            quote={liveVnm ?? PREVIEW_QUOTE}
-            isWatched={watchlistSymbols.includes('HOSE:VNM')}
-            onToggleWatchlist={toggleWatchlist}
-            onPress={(symbol) =>
-              router.push({
-                pathname: '/instrument/[symbol]',
-                params: { symbol },
-              })
-            }
+      {isInitialLoading ? (
+        <View style={styles.skeletonWrap}>
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <MarketRowSkeleton key={idx} />
+          ))}
+        </View>
+      ) : isError ? (
+        <View style={styles.paddedBlock}>
+          <ErrorBanner
+            error={instrumentsQuery.error}
+            onRetry={() => instrumentsQuery.refetch()}
           />
-          <MarketRowSkeleton />
-        </Card>
-      </ScrollView>
+        </View>
+      ) : (
+        <FlatList
+          data={instruments}
+          keyExtractor={(item) => item.symbol}
+          getItemLayout={(_, index) => ({
+            length: MARKET_ROW_HEIGHT,
+            offset: MARKET_ROW_HEIGHT * index,
+            index,
+          })}
+          refreshControl={
+            <RefreshControl
+              refreshing={instrumentsQuery.isRefetching}
+              onRefresh={handleRefresh}
+              tintColor={palette.accent.brand}
+            />
+          }
+          ListHeaderComponent={
+            instruments.length > 0 ? (
+              <View style={styles.listHeaderWrap}>
+                <TopMoversStrip
+                  profiles={instruments}
+                  onSelectSymbol={handleOpenDetail}
+                />
+                <View style={styles.tableHeadingRow}>
+                  <Text
+                    style={[
+                      styles.tableHeading,
+                      { color: palette.text.secondary },
+                    ]}
+                  >
+                    DANH SÁCH MÃ ({instruments.length})
+                  </Text>
+                  <Text
+                    style={[styles.tableHeading, { color: palette.text.muted }]}
+                  >
+                    GIÁ / BIẾN ĐỘNG
+                  </Text>
+                </View>
+              </View>
+            ) : undefined
+          }
+          renderItem={({ item }) => (
+            <ConnectedMarketRow
+              profile={item}
+              isWatched={watchlistSymbols.includes(item.symbol)}
+              onToggleWatchlist={toggleWatchlist}
+              onPress={handleOpenDetail}
+            />
+          )}
+          ListEmptyComponent={
+            <View style={styles.paddedBlock}>
+              <EmptyState
+                title="Không có mã chứng khoán phù hợp"
+                description="Thử xóa bộ lọc hoặc đổi từ khóa tìm kiếm."
+                actionLabel="Xóa bộ lọc"
+                onAction={resetFilters}
+              />
+            </View>
+          }
+          onEndReached={() => {
+            if (
+              instrumentsQuery.hasNextPage &&
+              !instrumentsQuery.isFetchingNextPage
+            ) {
+              instrumentsQuery.fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.3}
+          ListFooterComponent={
+            instrumentsQuery.isFetchingNextPage ? (
+              <View style={styles.footerLoader}>
+                <ActivityIndicator color={palette.accent.brand} />
+              </View>
+            ) : instrumentsQuery.hasNextPage ? (
+              <Pressable
+                onPress={() => instrumentsQuery.fetchNextPage()}
+                style={[
+                  styles.loadMoreBtn,
+                  {
+                    backgroundColor: palette.bg.surface,
+                    borderColor: palette.border.subtle,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.loadMoreText,
+                    { color: palette.accent.brand },
+                  ]}
+                >
+                  Tải thêm mã (next_cursor)
+                </Text>
+              </Pressable>
+            ) : undefined
+          }
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -169,9 +322,11 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
+  topSection: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    gap: spacing.sm + 2,
   },
   header: {
     flexDirection: 'row',
@@ -199,17 +354,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  listCard: {
-    overflow: 'hidden',
+  scenarioPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+    borderWidth: 1,
   },
-  listHeader: {
+  scenarioText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  skeletonWrap: {
+    flex: 1,
+  },
+  paddedBlock: {
+    padding: spacing.lg,
+  },
+  listHeaderWrap: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: spacing.sm,
+    gap: spacing.md,
   },
-  listTitle: {
-    fontSize: typography.sizes.xs,
+  tableHeadingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  tableHeading: {
+    fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.5,
+  },
+  footerLoader: {
+    paddingVertical: spacing.lg,
+    alignItems: 'center',
+  },
+  loadMoreBtn: {
+    margin: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  loadMoreText: {
+    fontSize: typography.sizes.sm,
+    fontWeight: '700',
   },
 });

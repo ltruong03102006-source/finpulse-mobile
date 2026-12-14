@@ -1,117 +1,138 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Info, Star } from 'lucide-react-native';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ArrowLeft,
+  Building2,
+  ExternalLink,
+  FileText,
+  Star,
+} from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OhlcvChart } from '@/components/chart';
-import { FundamentalScoreBadges } from '@/components/financials';
 import {
+  CorporateActionRow,
+  FundamentalScoreBadges,
+  FundamentalsCard,
+  RatiosScorecardGrid,
+} from '@/components/financials';
+import {
+  Badge,
   Card,
+  CardSkeleton,
+  ChartSkeleton,
+  EmptyState,
+  ErrorBanner,
   ExchangeBadge,
   PriceText,
+  StreamStatusBadge,
   TickerAvatar,
 } from '@/components/ui';
+import {
+  useCorporateActionsQuery,
+  useFundamentalsQuery,
+  useInstrumentDetailQuery,
+  useMergedQuote,
+  useOhlcvQuery,
+  useRatiosQuery,
+  useSyncStreamSymbols,
+} from '@/hooks';
 import { useLiveQuoteStore, useWatchlistStore } from '@/store';
-import { spacing, typography } from '@/theme/tokens';
+import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import type { FinancialRatio, OhlcvBar, Quote } from '@/types';
-import { parseInstrumentSymbol } from '@/utils/formatters';
+import {
+  ApiHttpError,
+  type MarketInterval,
+  type PeriodType,
+} from '@/types';
+import {
+  formatCompactVolume,
+  formatDateSafe,
+  formatVndPrice,
+  parseInstrumentSymbol,
+} from '@/utils/formatters';
 
-const SHELL_BARS: OhlcvBar[] = [
-  {
-    symbol: 'HOSE:VNM',
-    interval: '1d',
-    bar_start: '2026-12-10T02:00:00Z',
-    bar_end: '2026-12-10T09:00:00Z',
-    session_date: '2026-12-10',
-    price_basis: 'unadjusted',
-    adjustment_version: '',
-    currency: 'VND',
-    open: '67400',
-    high: '68000',
-    low: '67100',
-    close: '67800',
-    volume: '2890000',
-    is_complete: 1,
-    data_revision: 1,
-  },
-  {
-    symbol: 'HOSE:VNM',
-    interval: '1d',
-    bar_start: '2026-12-11T02:00:00Z',
-    bar_end: '2026-12-11T09:00:00Z',
-    session_date: '2026-12-11',
-    price_basis: 'unadjusted',
-    adjustment_version: '',
-    currency: 'VND',
-    open: '67800',
-    high: '68500',
-    low: '67600',
-    close: '68200',
-    volume: '3010000',
-    is_complete: 1,
-    data_revision: 1,
-  },
-  {
-    symbol: 'HOSE:VNM',
-    interval: '1d',
-    bar_start: '2026-12-14T02:00:00Z',
-    bar_end: '2026-12-14T09:00:00Z',
-    session_date: '2026-12-14',
-    price_basis: 'unadjusted',
-    adjustment_version: '',
-    currency: 'VND',
-    open: '68200',
-    high: '68900',
-    low: '67800',
-    close: '68600',
-    volume: '3245000',
-    is_complete: 1,
-    data_revision: 1,
-  },
-];
+type DetailTab = 'overview' | 'financials' | 'actions';
 
-const SHELL_RATIOS: FinancialRatio[] = [
-  { code: 'pe_ttm', value: '16.33', unit: 'x', reason: null },
-  { code: 'roe_ttm', value: '19.8', unit: '%', reason: null },
-  { code: 'net_margin_ttm', value: '15.1', unit: '%', reason: null },
-  { code: 'revenue_growth_yoy', value: '4.8', unit: '%', reason: null },
-];
-
-const SHELL_QUOTE: Quote = {
-  symbol: 'HOSE:VNM',
-  interval: '1d',
-  bar_start: '2026-12-14T02:00:00Z',
-  price_basis: 'unadjusted',
-  currency: 'VND',
-  open: '68200',
-  high: '68900',
-  low: '67800',
-  close: '68600',
-  volume: '3245000',
-  data_revision: 1,
-};
-
-/**
- * Milestone 2 Navigation Shell for Instrument 360° Detail Route.
- */
-export default function InstrumentDetailShellScreen() {
+export default function InstrumentDetailScreen() {
   const router = useRouter();
   const { palette } = usePalette();
-  const params = useLocalSearchParams<{ symbol?: string }>();
+  const params = useLocalSearchParams<{
+    symbol?: string;
+    initialTab?: DetailTab;
+  }>();
+
   const symbol = params.symbol ?? 'HOSE:VNM';
   const { exchange, ticker } = parseInstrumentSymbol(symbol);
 
+  const [activeTab, setActiveTab] = useState<DetailTab>(
+    params.initialTab ?? 'overview'
+  );
+  const [interval, setInterval] = useState<MarketInterval>('1d');
+  const [periodType, setPeriodType] = useState<PeriodType>('quarter');
+
   const isWatched = useWatchlistStore((s) => s.symbols.includes(symbol));
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
-  const liveQuote = useLiveQuoteStore((s) => s.quotesBySymbol[symbol]);
+  const savedNote = useWatchlistStore((s) => s.notesBySymbol[symbol] ?? '');
+  const setNote = useWatchlistStore((s) => s.setNote);
+  const [noteDraft, setNoteDraft] = useState(savedNote);
+
+  useEffect(() => {
+    setNoteDraft(savedNote);
+  }, [savedNote, symbol]);
+
+  const streamState = useLiveQuoteStore((s) => s.streamState);
+  const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
+
+  useSyncStreamSymbols([symbol]);
+
+  const detailQuery = useInstrumentDetailQuery(symbol);
+  const ohlcvQuery = useOhlcvQuery({ symbol, interval });
+  const ratiosQuery = useRatiosQuery(symbol);
+  const fundamentalsQuery = useFundamentalsQuery({ symbol, periodType });
+  const actionsQuery = useCorporateActionsQuery({ symbol });
+
+  const mergedQuote = useMergedQuote(
+    symbol,
+    detailQuery.data?.latest_quote
+  );
+
+  const profile = detailQuery.data?.profile;
+  const is404 =
+    detailQuery.isError &&
+    detailQuery.error instanceof ApiHttpError &&
+    detailQuery.error.status === 404;
+
+  const handleRefresh = () => {
+    detailQuery.refetch();
+    ohlcvQuery.refetch();
+    ratiosQuery.refetch();
+    fundamentalsQuery.refetch();
+    actionsQuery.refetch();
+  };
+
+  const handleOpenWebsite = () => {
+    if (profile?.website) {
+      Linking.openURL(profile.website).catch(() => {});
+    }
+  };
 
   return (
     <SafeAreaView
       edges={['top']}
       style={[styles.safe, { backgroundColor: palette.bg.primary }]}
     >
+      {/* Top Navigation Bar */}
       <View
         style={[
           styles.topBar,
@@ -128,59 +149,451 @@ export default function InstrumentDetailShellScreen() {
         <View style={styles.titleCluster}>
           <TickerAvatar
             symbol={symbol}
-            exchangeCode={exchange || 'HOSE'}
+            sector={profile?.sector}
+            exchangeCode={profile?.exchange_code ?? (exchange || 'HOSE')}
             size={30}
           />
           <Text style={[styles.tickerTitle, { color: palette.text.primary }]}>
             {ticker}
           </Text>
-          <ExchangeBadge exchange={exchange || 'HOSE'} />
+          <ExchangeBadge
+            exchange={profile?.exchange_code ?? (exchange || 'HOSE')}
+          />
         </View>
 
-        <Pressable onPress={() => toggleWatchlist(symbol)} hitSlop={10}>
-          <Star
-            size={20}
-            color={isWatched ? palette.stock.ref : palette.text.muted}
-            fill={isWatched ? palette.stock.ref : 'transparent'}
+        <View style={styles.topRight}>
+          <StreamStatusBadge
+            streamState={streamState}
+            wsTickCount={wsTickCount}
           />
-        </Pressable>
+          <Pressable onPress={() => toggleWatchlist(symbol)} hitSlop={10}>
+            <Star
+              size={20}
+              color={isWatched ? palette.stock.ref : palette.text.muted}
+              fill={isWatched ? palette.stock.ref : 'transparent'}
+            />
+          </Pressable>
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.quoteHeaderCard}>
-          <PriceText
-            quote={liveQuote ?? SHELL_QUOTE}
-            exchangeCode={exchange || 'HOSE'}
-            size="lg"
-            align="left"
+      {is404 ? (
+        <View style={styles.padded}>
+          <EmptyState
+            title="Không tìm thấy mã chứng khoán (404)"
+            description={`Mã ${symbol} không tồn tại trong hệ thống hoặc chưa có hồ sơ niêm yết.`}
+            actionLabel="Quay lại"
+            onAction={() => router.back()}
           />
-          <FundamentalScoreBadges ratios={SHELL_RATIOS} />
-        </Card>
-
-        <OhlcvChart bars={SHELL_BARS} />
-
-        <Pressable
-          onPress={() =>
-            router.push({
-              pathname: '/modals/ratio-info',
-              params: {
-                code: 'pe_ttm',
-                formulaVersion: 'v1',
-                reason: '',
-              },
-            })
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={detailQuery.isRefetching}
+              onRefresh={handleRefresh}
+              tintColor={palette.accent.brand}
+            />
           }
         >
-          <Card style={styles.infoRowCard}>
-            <View style={styles.infoRow}>
-              <Info size={16} color={palette.accent.brand} />
-              <Text style={[styles.infoText, { color: palette.text.secondary }]}>
-                Chạm để kiểm tra Modal giải thích tỷ số & trạng thái null reason
+          {/* Sticky Quote Header */}
+          {detailQuery.isLoading ? (
+            <CardSkeleton height={130} />
+          ) : detailQuery.isError ? (
+            <ErrorBanner
+              error={detailQuery.error}
+              onRetry={() => detailQuery.refetch()}
+            />
+          ) : (
+            <Card style={styles.quoteHeaderCard}>
+              <Text
+                style={[styles.companyName, { color: palette.text.secondary }]}
+                numberOfLines={2}
+              >
+                {profile?.company_name ?? symbol}
               </Text>
+
+              {mergedQuote ? (
+                <>
+                  <View style={styles.priceRow}>
+                    <PriceText
+                      quote={mergedQuote}
+                      exchangeCode={profile?.exchange_code ?? 'HOSE'}
+                      size="lg"
+                      align="left"
+                    />
+                    <Badge
+                      label={mergedQuote.price_basis}
+                      size="sm"
+                    />
+                  </View>
+
+                  <View
+                    style={[
+                      styles.statsRow,
+                      { borderTopColor: palette.border.subtle },
+                    ]}
+                  >
+                    <View style={styles.statCell}>
+                      <Text
+                        style={[styles.statLabel, { color: palette.text.muted }]}
+                      >
+                        Mở cửa
+                      </Text>
+                      <Text
+                        style={[
+                          styles.statVal,
+                          typography.tabularNums,
+                          { color: palette.text.primary },
+                        ]}
+                      >
+                        {formatVndPrice(mergedQuote.open)}
+                      </Text>
+                    </View>
+                    <View style={styles.statCell}>
+                      <Text
+                        style={[styles.statLabel, { color: palette.text.muted }]}
+                      >
+                        Cao / Thấp
+                      </Text>
+                      <Text
+                        style={[
+                          styles.statVal,
+                          typography.tabularNums,
+                          { color: palette.text.primary },
+                        ]}
+                      >
+                        {formatVndPrice(mergedQuote.high)} /{' '}
+                        {formatVndPrice(mergedQuote.low)}
+                      </Text>
+                    </View>
+                    <View style={styles.statCell}>
+                      <Text
+                        style={[styles.statLabel, { color: palette.text.muted }]}
+                      >
+                        Khối lượng
+                      </Text>
+                      <Text
+                        style={[
+                          styles.statVal,
+                          typography.tabularNums,
+                          { color: palette.text.primary },
+                        ]}
+                      >
+                        {formatCompactVolume(mergedQuote.volume)}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <View
+                  style={[
+                    styles.noQuoteBox,
+                    {
+                      backgroundColor: palette.bg.elevated,
+                      borderColor: palette.border.subtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.noQuoteText,
+                      { color: palette.text.secondary },
+                    ]}
+                  >
+                    Chưa có dữ liệu giao dịch (`latest_quote: null`) — Hồ sơ
+                    doanh nghiệp vẫn khả dụng bên dưới.
+                  </Text>
+                </View>
+              )}
+
+              {ratiosQuery.data?.ratios ? (
+                <FundamentalScoreBadges ratios={ratiosQuery.data.ratios} />
+              ) : null}
+            </Card>
+          )}
+
+          {/* Segmented Sub-tabs */}
+          <View
+            style={[
+              styles.tabsBar,
+              {
+                backgroundColor: palette.bg.surface,
+                borderColor: palette.border.subtle,
+              },
+            ]}
+          >
+            {(
+              [
+                { id: 'overview', label: 'Biểu đồ & Hồ sơ' },
+                { id: 'financials', label: 'Cơ bản & Tỷ số' },
+                { id: 'actions', label: 'Sự kiện' },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setActiveTab(tab.id)}
+                  style={[
+                    styles.tabBtn,
+                    active && { backgroundColor: palette.accent.brandSoft },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.tabText,
+                      {
+                        color: active
+                          ? palette.accent.brand
+                          : palette.text.secondary,
+                      },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Sub-tab 1: Overview & Chart */}
+          {activeTab === 'overview' ? (
+            <View style={styles.tabContent}>
+              <View style={styles.intervalRow}>
+                <Text
+                  style={[
+                    styles.sectionCaption,
+                    { color: palette.text.secondary },
+                  ]}
+                >
+                  KHUNG THỜI GIAN
+                </Text>
+                <View style={styles.intervalPills}>
+                  {(['1d', '1m'] as const).map((iv) => {
+                    const active = interval === iv;
+                    return (
+                      <Pressable
+                        key={iv}
+                        onPress={() => setInterval(iv)}
+                        style={[
+                          styles.ivPill,
+                          {
+                            backgroundColor: active
+                              ? palette.accent.brandSoft
+                              : palette.bg.surface,
+                            borderColor: active
+                              ? palette.accent.brand
+                              : palette.border.subtle,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: active
+                              ? palette.accent.brand
+                              : palette.text.secondary,
+                            fontSize: 11,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {iv}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {ohlcvQuery.isLoading ? (
+                <ChartSkeleton />
+              ) : ohlcvQuery.isError ? (
+                <ErrorBanner
+                  error={ohlcvQuery.error}
+                  onRetry={() => ohlcvQuery.refetch()}
+                />
+              ) : (
+                <OhlcvChart bars={ohlcvQuery.data?.data ?? []} />
+              )}
+
+              {profile ? (
+                <Card style={styles.profileCard}>
+                  <View style={styles.cardTitleRow}>
+                    <Building2 size={15} color={palette.accent.brand} />
+                    <Text
+                      style={[
+                        styles.sectionCaption,
+                        { color: palette.text.secondary },
+                      ]}
+                    >
+                      HỒ SƠ DOANH NGHIỆP
+                    </Text>
+                  </View>
+
+                  <View style={styles.kvRow}>
+                    <Text style={[styles.kvKey, { color: palette.text.muted }]}>
+                      Ngành (Sector)
+                    </Text>
+                    <Text
+                      style={[styles.kvVal, { color: palette.text.primary }]}
+                    >
+                      {profile.sector}
+                    </Text>
+                  </View>
+                  <View style={styles.kvRow}>
+                    <Text style={[styles.kvKey, { color: palette.text.muted }]}>
+                      Lĩnh vực (Industry)
+                    </Text>
+                    <Text
+                      style={[styles.kvVal, { color: palette.text.primary }]}
+                    >
+                      {profile.industry}
+                    </Text>
+                  </View>
+                  <View style={styles.kvRow}>
+                    <Text style={[styles.kvKey, { color: palette.text.muted }]}>
+                      Niêm yết
+                    </Text>
+                    <Text
+                      style={[styles.kvVal, { color: palette.text.primary }]}
+                    >
+                      {profile.exchange_code} · {profile.listing_status} (
+                      {formatDateSafe(profile.profile_as_of)})
+                    </Text>
+                  </View>
+
+                  {profile.website ? (
+                    <Pressable
+                      onPress={handleOpenWebsite}
+                      style={[
+                        styles.websiteBtn,
+                        {
+                          backgroundColor: palette.accent.brandSoft,
+                          borderColor: palette.accent.brand,
+                        },
+                      ]}
+                    >
+                      <ExternalLink size={14} color={palette.accent.brand} />
+                      <Text
+                        style={[
+                          styles.websiteText,
+                          { color: palette.accent.brand },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {profile.website}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </Card>
+              ) : null}
+
+              {/* Personal Symbol Note (In-memory + AsyncStorage) */}
+              <Card style={styles.profileCard}>
+                <View style={styles.cardTitleRow}>
+                  <FileText size={15} color={palette.stock.ref} />
+                  <Text
+                    style={[
+                      styles.sectionCaption,
+                      { color: palette.text.secondary },
+                    ]}
+                  >
+                    GHI CHÚ CÁ NHÂN ({ticker})
+                  </Text>
+                </View>
+
+                <TextInput
+                  value={noteDraft}
+                  onChangeText={setNoteDraft}
+                  onEndEditing={() => setNote(symbol, noteDraft.trim())}
+                  placeholder="Nhập ghi chú theo dõi mã này (lưu cục bộ)..."
+                  placeholderTextColor={palette.text.muted}
+                  multiline
+                  style={[
+                    styles.noteInput,
+                    {
+                      color: palette.text.primary,
+                      backgroundColor: palette.bg.elevated,
+                      borderColor: palette.border.subtle,
+                    },
+                  ]}
+                />
+              </Card>
             </View>
-          </Card>
-        </Pressable>
-      </ScrollView>
+          ) : null}
+
+          {/* Sub-tab 2: Ratios & Fundamentals */}
+          {activeTab === 'financials' ? (
+            <View style={styles.tabContent}>
+              {ratiosQuery.isLoading ? (
+                <CardSkeleton height={180} />
+              ) : ratiosQuery.isError ? (
+                <ErrorBanner
+                  error={ratiosQuery.error}
+                  onRetry={() => ratiosQuery.refetch()}
+                />
+              ) : (
+                <RatiosScorecardGrid
+                  data={ratiosQuery.data}
+                  onInspectRatio={(ratio, formulaVersion) =>
+                    router.push({
+                      pathname: '/modals/ratio-info',
+                      params: {
+                        code: ratio.code,
+                        value: ratio.value ?? '',
+                        unit: ratio.unit,
+                        formulaVersion,
+                        reason: ratio.reason ?? '',
+                      },
+                    })
+                  }
+                />
+              )}
+
+              {fundamentalsQuery.isLoading ? (
+                <CardSkeleton height={150} />
+              ) : fundamentalsQuery.isError ? (
+                <ErrorBanner
+                  error={fundamentalsQuery.error}
+                  onRetry={() => fundamentalsQuery.refetch()}
+                />
+              ) : (
+                <FundamentalsCard
+                  facts={fundamentalsQuery.data?.data ?? []}
+                  periodType={periodType}
+                  onChangePeriodType={setPeriodType}
+                />
+              )}
+            </View>
+          ) : null}
+
+          {/* Sub-tab 3: Corporate Actions */}
+          {activeTab === 'actions' ? (
+            <View style={styles.tabContent}>
+              {actionsQuery.isLoading ? (
+                <CardSkeleton height={120} />
+              ) : actionsQuery.isError ? (
+                <ErrorBanner
+                  error={actionsQuery.error}
+                  onRetry={() => actionsQuery.refetch()}
+                />
+              ) : (actionsQuery.data?.data ?? []).length === 0 ? (
+                <EmptyState
+                  title="Chưa có sự kiện doanh nghiệp"
+                  description={`Không tìm thấy lịch cổ tức hoặc chia tách cho ${ticker}.`}
+                />
+              ) : (
+                (actionsQuery.data?.data ?? []).map((action) => (
+                  <CorporateActionRow
+                    key={action.action_id}
+                    action={action}
+                  />
+                ))
+              )}
+            </View>
+          ) : null}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -206,23 +619,141 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.lg,
     fontWeight: '800',
   },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  quoteHeaderCard: {
-    gap: spacing.md,
-  },
-  infoRowCard: {
-    padding: spacing.md,
-  },
-  infoRow: {
+  topRight: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
-  infoText: {
+  padded: {
+    padding: spacing.lg,
+  },
+  content: {
+    padding: spacing.lg,
+    gap: spacing.md,
+    paddingBottom: spacing.xxl,
+  },
+  quoteHeaderCard: {
+    gap: spacing.sm + 2,
+  },
+  companyName: {
+    fontSize: typography.sizes.sm,
+    fontWeight: '600',
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: spacing.sm,
+  },
+  statCell: {
+    flex: 1,
+    gap: 2,
+  },
+  statLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  statVal: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  noQuoteBox: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  noQuoteText: {
+    fontSize: typography.sizes.xs,
+    lineHeight: 18,
+  },
+  tabsBar: {
+    flexDirection: 'row',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm + 2,
+  },
+  tabText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  tabContent: {
+    gap: spacing.md,
+  },
+  intervalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionCaption: {
+    fontSize: typography.sizes.xs,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  intervalPills: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  ivPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  profileCard: {
+    gap: spacing.sm,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  kvRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  kvKey: {
+    fontSize: typography.sizes.xs,
+  },
+  kvVal: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: typography.sizes.xs,
+    fontWeight: '600',
+  },
+  websiteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginTop: 2,
+  },
+  websiteText: {
     flex: 1,
     fontSize: typography.sizes.xs,
+    fontWeight: '700',
+  },
+  noteInput: {
+    minHeight: 68,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.md,
+    fontSize: typography.sizes.sm,
+    textAlignVertical: 'top',
   },
 });

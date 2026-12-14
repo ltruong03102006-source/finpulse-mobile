@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { vpbankWsService } from '@/services/vpbankWsService';
 import { useThemeStore } from '@/store/useThemeStore';
 import { getThemePalette } from '@/theme/tokens';
 
@@ -25,6 +26,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
+    vpbankWsService.connect();
+    return () => {
+      vpbankWsService.disconnect();
+    };
   }, []);
 
   const navTheme = {

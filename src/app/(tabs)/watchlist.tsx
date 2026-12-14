@@ -1,44 +1,127 @@
 import { useRouter } from 'expo-router';
-import { Star } from 'lucide-react-native';
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshCw, Star, WifiOff, Zap } from 'lucide-react-native';
+import React, { useMemo } from 'react';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  Card,
+  MARKET_ROW_HEIGHT,
+  MarketTickerRow,
+} from '@/components/market';
+import {
   EmptyState,
+  ErrorBanner,
+  MarketRowSkeleton,
   StreamStatusBadge,
-  TickerAvatar,
 } from '@/components/ui';
-import { useLiveQuoteStore, useWatchlistStore } from '@/store';
-import { spacing, typography } from '@/theme/tokens';
+import {
+  useInstrumentsQuery,
+  useQuotesSnapshotQuery,
+  useSyncStreamSymbols,
+} from '@/hooks';
+import { vpbankWsService } from '@/services/vpbankWsService';
+import {
+  useLiveQuoteStore,
+  useScenarioStore,
+  useWatchlistStore,
+} from '@/store';
+import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import { extractTicker } from '@/utils/formatters';
+import type { InstrumentProfile } from '@/types';
 
-/**
- * Milestone 2 Navigation Shell for Watchlist Tab.
- */
+const WatchlistConnectedRow = React.memo(function WatchlistConnectedRow({
+  profile,
+  onToggleWatchlist,
+  onPress,
+}: {
+  profile: InstrumentProfile;
+  onToggleWatchlist: (symbol: string) => void;
+  onPress: (symbol: string) => void;
+}) {
+  const quote = useLiveQuoteStore((s) => s.quotesBySymbol[profile.symbol]);
+  return (
+    <MarketTickerRow
+      profile={profile}
+      quote={quote}
+      isWatched
+      onToggleWatchlist={onToggleWatchlist}
+      onPress={onPress}
+    />
+  );
+});
+
 export default function WatchlistTabScreen() {
   const router = useRouter();
   const { palette } = usePalette();
 
-  const symbols = useWatchlistStore((s) => s.symbols);
+  const watchedSymbols = useWatchlistStore((s) => s.symbols);
+  const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
+
   const streamState = useLiveQuoteStore((s) => s.streamState);
   const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
+  const lastError = useLiveQuoteStore((s) => s.lastError);
+  const mockLiveTickerEnabled = useScenarioStore(
+    (s) => s.mockLiveTickerEnabled
+  );
+
+  const instrumentsQuery = useInstrumentsQuery({});
+  const quotesQuery = useQuotesSnapshotQuery(watchedSymbols, '1d');
+  useSyncStreamSymbols(watchedSymbols);
+
+  const watchedProfiles = useMemo(() => {
+    const all = (instrumentsQuery.data?.pages ?? []).flatMap((p) => p.data);
+    const map = new Map(all.map((p) => [p.symbol, p]));
+
+    return watchedSymbols.map((sym): InstrumentProfile => {
+      const found = map.get(sym);
+      if (found) {
+        return found;
+      }
+      const [exchange, ticker] = sym.includes(':') ? sym.split(':') : ['HOSE', sym];
+      return {
+        symbol: sym,
+        company_name: `Mã ${ticker}`,
+        instrument_type: 'stock',
+        exchange_code: exchange,
+        country_code: 'VN',
+        currency: 'VND',
+        sector: 'Chưa phân loại',
+        industry: '',
+        website: '',
+        listing_status: 'listed',
+        profile_as_of: '2026-12-14',
+        data_revision: 1,
+      };
+    });
+  }, [instrumentsQuery.data, watchedSymbols]);
+
+  const handleRefresh = () => {
+    instrumentsQuery.refetch();
+    if (watchedSymbols.length > 0) {
+      quotesQuery.refetch();
+    }
+  };
 
   return (
     <SafeAreaView
       edges={['top']}
       style={[styles.safe, { backgroundColor: palette.bg.primary }]}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <View style={styles.topSection}>
         <View style={styles.header}>
           <View>
             <Text style={[styles.title, { color: palette.text.primary }]}>
               Watchlist
             </Text>
             <Text style={[styles.sub, { color: palette.text.secondary }]}>
-              Theo dõi bảng giá trực tuyến
+              Theo dõi bảng giá trực tuyến ({watchedSymbols.length} mã)
             </Text>
           </View>
           <StreamStatusBadge
@@ -47,7 +130,83 @@ export default function WatchlistTabScreen() {
           />
         </View>
 
-        {symbols.length === 0 ? (
+        {lastError ? (
+          <Text style={[styles.streamNote, { color: palette.text.muted }]}>
+            {lastError}
+          </Text>
+        ) : null}
+
+        <View style={styles.controlsRow}>
+          <Pressable
+            onPress={() => vpbankWsService.reconnectLive()}
+            style={[
+              styles.ctrlBtn,
+              {
+                backgroundColor: palette.bg.surface,
+                borderColor: palette.border.subtle,
+              },
+            ]}
+          >
+            <RefreshCw size={12} color={palette.accent.brand} />
+            <Text style={[styles.ctrlText, { color: palette.text.primary }]}>
+              Reconnect
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => vpbankWsService.forceMockMode()}
+            style={[
+              styles.ctrlBtn,
+              {
+                backgroundColor: palette.bg.surface,
+                borderColor: palette.border.subtle,
+              },
+            ]}
+          >
+            <WifiOff size={12} color={palette.text.secondary} />
+            <Text style={[styles.ctrlText, { color: palette.text.primary }]}>
+              Mock
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => vpbankWsService.toggleDemoTicker()}
+            style={[
+              styles.ctrlBtn,
+              {
+                backgroundColor: mockLiveTickerEnabled
+                  ? palette.stock.refBg
+                  : palette.bg.surface,
+                borderColor: mockLiveTickerEnabled
+                  ? palette.stock.ref
+                  : palette.border.subtle,
+              },
+            ]}
+          >
+            <Zap
+              size={12}
+              color={
+                mockLiveTickerEnabled ? palette.stock.ref : palette.text.secondary
+              }
+            />
+            <Text
+              style={[
+                styles.ctrlText,
+                {
+                  color: mockLiveTickerEnabled
+                    ? palette.stock.ref
+                    : palette.text.primary,
+                },
+              ]}
+            >
+              {mockLiveTickerEnabled ? 'Live Tick: ON' : 'Demo Tick'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {watchedSymbols.length === 0 ? (
+        <View style={styles.padded}>
           <EmptyState
             title="Chưa có mã trong Watchlist"
             description="Chạm biểu tượng ngôi sao ở bảng thị trường để thêm mã cần theo dõi."
@@ -55,28 +214,58 @@ export default function WatchlistTabScreen() {
             onAction={() => router.replace('/(tabs)/index')}
             icon={<Star size={22} color={palette.stock.ref} />}
           />
-        ) : (
-          <View style={styles.list}>
-            {symbols.map((symbol) => (
-              <Card key={symbol} style={styles.itemCard}>
-                <View style={styles.itemRow}>
-                  <TickerAvatar symbol={symbol} size={36} />
-                  <View style={styles.itemInfo}>
-                    <Text
-                      style={[styles.ticker, { color: palette.text.primary }]}
-                    >
-                      {extractTicker(symbol)}
-                    </Text>
-                    <Text style={[styles.sub, { color: palette.text.muted }]}>
-                      {symbol} · Sẵn sàng kết nối /quotes (Milestone 3)
-                    </Text>
-                  </View>
-                </View>
-              </Card>
-            ))}
-          </View>
-        )}
-      </ScrollView>
+        </View>
+      ) : quotesQuery.isLoading && watchedProfiles.length === 0 ? (
+        <View style={styles.skeletonWrap}>
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <MarketRowSkeleton key={idx} />
+          ))}
+        </View>
+      ) : quotesQuery.isError ? (
+        <View style={styles.padded}>
+          <ErrorBanner
+            error={quotesQuery.error}
+            onRetry={() => quotesQuery.refetch()}
+          />
+        </View>
+      ) : (
+        <FlatList
+          data={watchedProfiles}
+          keyExtractor={(item) => item.symbol}
+          getItemLayout={(_, index) => ({
+            length: MARKET_ROW_HEIGHT,
+            offset: MARKET_ROW_HEIGHT * index,
+            index,
+          })}
+          refreshControl={
+            <RefreshControl
+              refreshing={quotesQuery.isRefetching}
+              onRefresh={handleRefresh}
+              tintColor={palette.accent.brand}
+            />
+          }
+          renderItem={({ item }) => (
+            <WatchlistConnectedRow
+              profile={item}
+              onToggleWatchlist={toggleWatchlist}
+              onPress={(symbol) =>
+                router.push({
+                  pathname: '/instrument/[symbol]',
+                  params: { symbol },
+                })
+              }
+            />
+          )}
+          ListEmptyComponent={
+            <View style={styles.padded}>
+              <EmptyState
+                title="Chưa có dữ liệu quote"
+                description="Không có quote khả dụng cho nhóm mã đang theo dõi."
+              />
+            </View>
+          }
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -85,9 +274,11 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
+  topSection: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    gap: spacing.sm,
   },
   header: {
     flexDirection: 'row',
@@ -102,22 +293,30 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.xs,
     marginTop: 2,
   },
-  list: {
+  streamNote: {
+    fontSize: 11,
+  },
+  controlsRow: {
+    flexDirection: 'row',
     gap: spacing.sm,
   },
-  itemCard: {
-    padding: spacing.md,
-  },
-  itemRow: {
+  ctrlBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: 5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
   },
-  itemInfo: {
+  ctrlText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  padded: {
+    padding: spacing.lg,
+  },
+  skeletonWrap: {
     flex: 1,
-  },
-  ticker: {
-    fontSize: typography.sizes.md,
-    fontWeight: '800',
   },
 });

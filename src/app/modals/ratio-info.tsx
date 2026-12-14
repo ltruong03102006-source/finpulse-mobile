@@ -8,14 +8,31 @@ import { Badge, Card } from '@/components/ui';
 import { spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 
+const RATIO_DESCRIPTIONS: Record<string, string> = {
+  eps_ttm: 'Thu nhập trên mỗi cổ phần 4 quý gần nhất (TTM).',
+  pe_ttm: 'Hệ số Giá / Thu nhập (Price to Earnings TTM).',
+  pb: 'Hệ số Giá / Giá trị sổ sách (Price to Book).',
+  roe_ttm: 'Tỷ suất sinh lời trên vốn chủ sở hữu bình quân (TTM).',
+  roa_ttm: 'Tỷ suất sinh lời trên tổng tài sản bình quân (TTM).',
+  gross_margin_ttm: 'Biên lợi nhuận gộp 4 quý gần nhất.',
+  net_margin_ttm: 'Biên lợi nhuận ròng 4 quý gần nhất.',
+  revenue_growth_yoy: 'Tăng trưởng doanh thu cùng kỳ năm trước (YoY).',
+  net_income_growth_yoy: 'Tăng trưởng lợi nhuận sau thuế cùng kỳ năm trước (YoY).',
+};
+
 export default function RatioInfoModalScreen() {
   const router = useRouter();
   const { palette } = usePalette();
   const params = useLocalSearchParams<{
     code?: string;
+    value?: string;
+    unit?: string;
     formulaVersion?: string;
     reason?: string;
   }>();
+
+  const code = params.code ?? 'pe_ttm';
+  const hasReason = Boolean(params.reason && params.reason.trim().length > 0);
 
   return (
     <SafeAreaView
@@ -41,22 +58,49 @@ export default function RatioInfoModalScreen() {
             MÃ CHỈ SỐ
           </Text>
           <Text style={[styles.value, { color: palette.text.primary }]}>
-            {params.code ?? 'pe_ttm'}
+            {code.toUpperCase()}
           </Text>
 
-          <Badge
-            label={`Formula ${params.formulaVersion ?? 'v1'}`}
-            color={palette.accent.brand}
-            backgroundColor={palette.accent.brandSoft}
-            size="md"
-          />
+          <Text style={[styles.desc, { color: palette.text.secondary }]}>
+            {RATIO_DESCRIPTIONS[code] ?? 'Chỉ số phân tích tài chính chuẩn hóa.'}
+          </Text>
+
+          <View style={styles.badgeRow}>
+            <Badge
+              label={`Formula ${params.formulaVersion ?? 'v1'}`}
+              color={palette.accent.brand}
+              backgroundColor={palette.accent.brandSoft}
+              size="md"
+            />
+            <Badge
+              label={
+                params.value
+                  ? `Giá trị: ${params.value}${params.unit ?? ''}`
+                  : 'Giá trị: null (--)'
+              }
+              color={hasReason ? palette.stock.ref : palette.stock.up}
+              backgroundColor={
+                hasReason ? palette.stock.refBg : palette.stock.upBg
+              }
+              size="md"
+            />
+          </View>
 
           <Text style={[styles.label, { color: palette.text.muted }]}>
-            TRẠNG THÁI TÍNH TOÁN
+            TRẠNG THÁI TÍNH TOÁN (REASON)
           </Text>
-          <Text style={[styles.desc, { color: palette.text.secondary }]}>
-            {params.reason
-              ? `Không thể tính tỷ số do: ${params.reason}`
+          <Text
+            style={[
+              styles.desc,
+              {
+                color: hasReason
+                  ? palette.accent.warning
+                  : palette.text.secondary,
+              },
+            ]}
+          >
+            {hasReason
+              ? `Mã lý do từ engine: ${params.reason}`
               : 'Dữ liệu đầu vào đầy đủ theo chuẩn báo cáo tài chính TTM.'}
           </Text>
         </Card>
@@ -79,5 +123,6 @@ const styles = StyleSheet.create({
   card: { gap: spacing.sm },
   label: { fontSize: typography.sizes.xs, fontWeight: '700', marginTop: 4 },
   value: { fontSize: typography.sizes.xl, fontWeight: '800' },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   desc: { fontSize: typography.sizes.sm, lineHeight: 20 },
 });

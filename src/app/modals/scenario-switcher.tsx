@@ -4,8 +4,9 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Card } from '@/components/ui';
-import { useScenarioStore } from '@/store';
+import { Card, StreamStatusBadge } from '@/components/ui';
+import { vpbankWsService } from '@/services/vpbankWsService';
+import { useLiveQuoteStore, useScenarioStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 import type { QaScenarioId } from '@/types';
@@ -39,6 +40,12 @@ export default function ScenarioSwitcherModal() {
   const setEnableSimulatedBands = useScenarioStore(
     (s) => s.setEnableSimulatedBands
   );
+  const mockLiveTickerEnabled = useScenarioStore(
+    (s) => s.mockLiveTickerEnabled
+  );
+  const streamState = useLiveQuoteStore((s) => s.streamState);
+  const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
+  const clearLiveQuotes = useLiveQuoteStore((s) => s.clearLiveQuotes);
 
   return (
     <SafeAreaView
@@ -51,7 +58,7 @@ export default function ScenarioSwitcherModal() {
         ]}
       >
         <Text style={[styles.title, { color: palette.text.primary }]}>
-          QA Scenario & Mode Switcher
+          QA Scenario & Stream Control
         </Text>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <X size={20} color={palette.text.secondary} />
@@ -59,6 +66,83 @@ export default function ScenarioSwitcherModal() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        <Card style={styles.section}>
+          <View style={styles.rowBetween}>
+            <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
+              VPBANKS WEBSOCKET & MOCK STREAM
+            </Text>
+            <StreamStatusBadge
+              streamState={streamState}
+              wsTickCount={wsTickCount}
+            />
+          </View>
+
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => vpbankWsService.reconnectLive()}
+              style={[
+                styles.modeBtn,
+                {
+                  backgroundColor: palette.accent.brandSoft,
+                  borderColor: palette.accent.brand,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: palette.accent.brand,
+                  fontWeight: '700',
+                  fontSize: typography.sizes.xs,
+                }}
+              >
+                Reconnect Live WS
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => vpbankWsService.toggleDemoTicker()}
+              style={[
+                styles.modeBtn,
+                {
+                  backgroundColor: mockLiveTickerEnabled
+                    ? palette.stock.refBg
+                    : palette.bg.elevated,
+                  borderColor: mockLiveTickerEnabled
+                    ? palette.stock.ref
+                    : palette.border.subtle,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: mockLiveTickerEnabled
+                    ? palette.stock.ref
+                    : palette.text.primary,
+                  fontWeight: '700',
+                  fontSize: typography.sizes.xs,
+                }}
+              >
+                {mockLiveTickerEnabled ? 'Demo Ticker: ON' : 'Demo Ticker: OFF'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={() => vpbankWsService.triggerMockResync()}
+            style={[
+              styles.bandBtn,
+              {
+                backgroundColor: palette.bg.elevated,
+                borderColor: palette.border.subtle,
+              },
+            ]}
+          >
+            <Text style={{ color: palette.text.primary, fontSize: 12, fontWeight: '600' }}>
+              Mô phỏng sự kiện WS `resync_required` (Snapshot REST)
+            </Text>
+          </Pressable>
+        </Card>
+
         <Card style={styles.section}>
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
             NGUỒN DỮ LIỆU MOCK
@@ -74,7 +158,10 @@ export default function ScenarioSwitcherModal() {
               return (
                 <Pressable
                   key={opt.id}
-                  onPress={() => setDataSourceMode(opt.id)}
+                  onPress={() => {
+                    clearLiveQuotes();
+                    setDataSourceMode(opt.id);
+                  }}
                   style={[
                     styles.modeBtn,
                     {
@@ -131,7 +218,13 @@ export default function ScenarioSwitcherModal() {
             return (
               <Pressable
                 key={item.id}
-                onPress={() => setScenario(item.id)}
+                onPress={() => {
+                  clearLiveQuotes();
+                  setScenario(item.id);
+                  if (item.id === 'ws_resync') {
+                    vpbankWsService.triggerMockResync();
+                  }
+                }}
                 style={[
                   styles.scenarioRow,
                   {
@@ -174,6 +267,12 @@ const styles = StyleSheet.create({
   title: { fontSize: typography.sizes.lg, fontWeight: '800' },
   content: { padding: spacing.lg, gap: spacing.md },
   section: { gap: spacing.sm },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
   sectionLabel: {
     fontSize: typography.sizes.xs,
     fontWeight: '700',
