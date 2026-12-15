@@ -49,6 +49,7 @@ export default function ScenarioSwitcherModal() {
 
   return (
     <SafeAreaView
+      edges={['top', 'bottom']}
       style={[styles.safe, { backgroundColor: palette.bg.primary }]}
     >
       <View

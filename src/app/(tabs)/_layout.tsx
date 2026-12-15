@@ -7,25 +7,32 @@ import {
 } from 'lucide-react-native';
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePalette } from '@/theme/usePalette';
 
+const TAB_BAR_CONTENT_HEIGHT = 56;
+
 export default function TabsLayout() {
   const { palette } = usePalette();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 8);
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: Platform.OS === 'android',
+        tabBarAllowFontScaling: false,
         tabBarActiveTintColor: palette.accent.brand,
         tabBarInactiveTintColor: palette.text.muted,
         tabBarStyle: {
           backgroundColor: palette.bg.surface,
           borderTopColor: palette.border.subtle,
           borderTopWidth: StyleSheet.hairlineWidth,
-          height: Platform.OS === 'ios' ? 84 : 62,
+          height: TAB_BAR_CONTENT_HEIGHT + bottomInset,
           paddingTop: 6,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+          paddingBottom: bottomInset,
         },
         tabBarLabelStyle: {
           fontSize: 11,

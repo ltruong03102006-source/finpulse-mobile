@@ -17,7 +17,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OhlcvChart } from '@/components/chart';
 import {
@@ -36,7 +36,6 @@ import {
   ErrorBanner,
   ExchangeBadge,
   PriceText,
-  StreamStatusBadge,
   TickerAvatar,
 } from '@/components/ui';
 import {
@@ -49,7 +48,7 @@ import {
   useSyncStreamSymbols,
   useTechnicalSignal,
 } from '@/hooks';
-import { useLiveQuoteStore, useWatchlistStore } from '@/store';
+import { useWatchlistStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 import {
@@ -70,6 +69,7 @@ type DetailTab = 'overview' | 'financials' | 'actions';
 export default function InstrumentDetailScreen() {
   const router = useRouter();
   const { palette } = usePalette();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     symbol?: string;
     initialTab?: DetailTab;
@@ -93,9 +93,6 @@ export default function InstrumentDetailScreen() {
   useEffect(() => {
     setNoteDraft(savedNote);
   }, [savedNote, symbol]);
-
-  const streamState = useLiveQuoteStore((s) => s.streamState);
-  const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
 
   useSyncStreamSymbols([symbol]);
 
@@ -166,10 +163,6 @@ export default function InstrumentDetailScreen() {
         </View>
 
         <View style={styles.topRight}>
-          <StreamStatusBadge
-            streamState={streamState}
-            wsTickCount={wsTickCount}
-          />
           <Pressable onPress={() => toggleWatchlist(symbol)} hitSlop={10}>
             <Star
               size={20}
@@ -191,7 +184,10 @@ export default function InstrumentDetailScreen() {
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: spacing.xxl + insets.bottom },
+          ]}
           refreshControl={
             <RefreshControl
               refreshing={detailQuery.isRefetching}
