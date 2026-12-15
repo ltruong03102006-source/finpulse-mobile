@@ -135,7 +135,7 @@ export function deriveTechnicalSignal(
       rsi14: null,
       volumeRatio: null,
       signal: 'THEO DÕI',
-      reasons: ['Chưa đủ dữ liệu nến OHLCV để tính chỉ báo kỹ thuật.'],
+      reasons: ['Chưa có dữ liệu lịch sử giao dịch để tính chỉ báo kỹ thuật.'],
       barCount: 0,
     };
   }
@@ -189,8 +189,8 @@ export function deriveTechnicalSignal(
   if (reasons.length === 0) {
     reasons.push(
       series.length === 1
-        ? 'Mới có 1 phiên thực tế từ VPBankS OpenAPI — cần >= 15 phiên cho RSI(14) và >= 20 phiên cho MA20.'
-        : `Mới có ${series.length} phiên — cần >= 15 phiên để tính RSI(14).`
+        ? 'Hiện mới ghi nhận 1 phiên giao dịch — cần tối thiểu 15 phiên để tính RSI(14) và 20 phiên để tính MA20.'
+        : `Hiện mới có ${series.length} phiên giao dịch — cần tối thiểu 15 phiên để tính RSI(14) và 20 phiên để tính MA20.`
     );
   }
 

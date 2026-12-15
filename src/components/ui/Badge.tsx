@@ -80,26 +80,27 @@ export function StreamStatusBadge({
 }) {
   const { palette } = usePalette();
 
-  const label =
-    streamState === 'LIVE' && wsTickCount === 0
-      ? 'CONNECTED (NO TICK)'
-      : streamState;
-
-  const { fg, bg } = (() => {
-    switch (label) {
+  const { label, fg, bg } = (() => {
+    if (streamState === 'LIVE' && wsTickCount === 0) {
+      return {
+        label: 'ĐÃ KẾT NỐI (CHỜ KHỚP)',
+        fg: palette.stock.floor,
+        bg: palette.stock.floorBg,
+      };
+    }
+    switch (streamState) {
       case 'LIVE':
-        return { fg: palette.stock.up, bg: palette.stock.upBg };
-      case 'CONNECTED (NO TICK)':
-        return { fg: palette.stock.floor, bg: palette.stock.floorBg };
+        return { label: 'TRỰC TUYẾN', fg: palette.stock.up, bg: palette.stock.upBg };
       case 'CONNECTING':
+        return { label: 'ĐANG KẾT NỐI', fg: palette.stock.ref, bg: palette.stock.refBg };
       case 'RECONNECTING':
-        return { fg: palette.stock.ref, bg: palette.stock.refBg };
+        return { label: 'ĐANG KẾT NỐI LẠI', fg: palette.stock.ref, bg: palette.stock.refBg };
       case 'MOCK':
-        return { fg: palette.accent.brand, bg: palette.accent.brandSoft };
+        return { label: 'MÔ PHỎNG', fg: palette.accent.brand, bg: palette.accent.brandSoft };
       case 'ERROR':
-        return { fg: palette.stock.down, bg: palette.stock.downBg };
+        return { label: 'LỖI KẾT NỐI', fg: palette.stock.down, bg: palette.stock.downBg };
       default:
-        return { fg: palette.text.secondary, bg: palette.bg.elevated };
+        return { label: 'NGOẠI TUYẾN', fg: palette.text.secondary, bg: palette.bg.elevated };
     }
   })();
 

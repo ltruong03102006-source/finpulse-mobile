@@ -109,7 +109,7 @@ export default function AddWatchlistModalScreen() {
             <Text
               style={[styles.customText, { color: palette.accent.brand }]}
             >
-              Thêm & Subscribe WS mã "{customQualified}"
+              Thêm &amp; theo dõi trực tuyến mã &ldquo;{customQualified}&rdquo;
             </Text>
           </Pressable>
         ) : null}
@@ -182,8 +182,8 @@ export default function AddWatchlistModalScreen() {
               title="Không thấy mã trong danh mục"
               description={
                 customTicker.length >= 2
-                  ? `Bấm nút "Thêm & Subscribe WS" ở trên để theo dõi trực tiếp ${customQualified}.`
-                  : 'Nhập mã chứng khoán để tìm hoặc đăng ký trực tiếp qua VPBankS WS.'
+                  ? `Chọn "Thêm & theo dõi trực tuyến" ở trên để theo dõi mã ${customQualified}.`
+                  : 'Nhập mã chứng khoán để tìm kiếm hoặc thêm vào danh sách theo dõi trực tuyến.'
               }
             />
           </View>

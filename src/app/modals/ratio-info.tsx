@@ -67,7 +67,7 @@ export default function RatioInfoModalScreen() {
 
           <View style={styles.badgeRow}>
             <Badge
-              label={`Formula ${params.formulaVersion ?? 'v1'}`}
+              label={`Công thức ${params.formulaVersion ?? 'v1'}`}
               color={palette.accent.brand}
               backgroundColor={palette.accent.brandSoft}
               size="md"
@@ -76,7 +76,7 @@ export default function RatioInfoModalScreen() {
               label={
                 params.value
                   ? `Giá trị: ${params.value}${params.unit ?? ''}`
-                  : 'Giá trị: null (--)'
+                  : 'Chưa có dữ liệu'
               }
               color={hasReason ? palette.stock.ref : palette.stock.up}
               backgroundColor={
@@ -87,7 +87,7 @@ export default function RatioInfoModalScreen() {
           </View>
 
           <Text style={[styles.label, { color: palette.text.muted }]}>
-            TRẠNG THÁI TÍNH TOÁN (REASON)
+            TRẠNG THÁI TÍNH TOÁN
           </Text>
           <Text
             style={[
@@ -100,7 +100,7 @@ export default function RatioInfoModalScreen() {
             ]}
           >
             {hasReason
-              ? `Mã lý do từ engine: ${params.reason}`
+              ? `Chi tiết: ${params.reason}`
               : 'Dữ liệu đầu vào đầy đủ theo chuẩn báo cáo tài chính TTM.'}
           </Text>
         </Card>

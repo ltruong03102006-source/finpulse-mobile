@@ -146,9 +146,9 @@ const API_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   invalid_limit: 'Giới hạn số bản ghi không hợp lệ.',
   invalid_cursor: 'Con trỏ phân trang không hợp lệ.',
   instrument_not_found: 'Không tìm thấy hồ sơ mã chứng khoán này.',
-  market_store_unavailable: 'Kho dữ liệu thị trường tạm thời gián đoạn (503).',
-  origin_not_allowed: 'Origin kết nối WebSocket không được phép (403).',
-  connection_limit_reached: 'Đã đạt giới hạn kết nối đồng thời (429).',
+  market_store_unavailable: 'Kho dữ liệu thị trường tạm thời gián đoạn.',
+  origin_not_allowed: 'Nguồn kết nối dữ liệu trực tuyến chưa được cấp phép.',
+  connection_limit_reached: 'Hệ thống đang đạt giới hạn kết nối đồng thời, vui lòng thử lại sau.',
 };
 
 export function mapApiErrorToMessage(code: ApiErrorCode): string {

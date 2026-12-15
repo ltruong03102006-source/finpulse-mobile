@@ -58,7 +58,7 @@ export default function ScenarioSwitcherModal() {
         ]}
       >
         <Text style={[styles.title, { color: palette.text.primary }]}>
-          QA Scenario & Stream Control
+          Cấu hình dữ liệu & Kết nối
         </Text>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <X size={20} color={palette.text.secondary} />
@@ -69,7 +69,7 @@ export default function ScenarioSwitcherModal() {
         <Card style={styles.section}>
           <View style={styles.rowBetween}>
             <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
-              VPBANKS WEBSOCKET & MOCK STREAM
+              KẾT NỐI DỮ LIỆU TRỰC TUYẾN
             </Text>
             <StreamStatusBadge
               streamState={streamState}
@@ -95,7 +95,7 @@ export default function ScenarioSwitcherModal() {
                   fontSize: typography.sizes.xs,
                 }}
               >
-                Reconnect Live WS
+                Kết nối lại dữ liệu thực
               </Text>
             </Pressable>
 
@@ -122,7 +122,7 @@ export default function ScenarioSwitcherModal() {
                   fontSize: typography.sizes.xs,
                 }}
               >
-                {mockLiveTickerEnabled ? 'Demo Ticker: ON' : 'Demo Ticker: OFF'}
+                {mockLiveTickerEnabled ? 'Mô phỏng biến động: BẬT' : 'Mô phỏng biến động: TẮT'}
               </Text>
             </Pressable>
           </View>
@@ -138,20 +138,20 @@ export default function ScenarioSwitcherModal() {
             ]}
           >
             <Text style={{ color: palette.text.primary, fontSize: 12, fontWeight: '600' }}>
-              Mô phỏng sự kiện WS `resync_required` (Snapshot REST)
+              Đồng bộ lại bảng giá nhanh (Snapshot)
             </Text>
           </Pressable>
         </Card>
 
         <Card style={styles.section}>
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
-            NGUỒN DỮ LIỆU MOCK
+            CHẾ ĐỘ DỮ LIỆU MÔ PHỎNG
           </Text>
           <View style={styles.row}>
             {(
               [
-                { id: 'demo_seed', label: 'Demo Seed Mode' },
-                { id: 'strict_fixture', label: 'Strict Fixture Mode' },
+                { id: 'demo_seed', label: 'Dữ liệu mẫu mở rộng' },
+                { id: 'strict_fixture', label: 'Dữ liệu mẫu chuẩn' },
               ] as const
             ).map((opt) => {
               const active = dataSourceMode === opt.id;
@@ -201,7 +201,7 @@ export default function ScenarioSwitcherModal() {
             ]}
           >
             <Text style={{ color: palette.text.secondary, fontSize: 12 }}>
-              Biên độ Trần/Sàn giả định (Mock):{' '}
+              Biên độ Trần/Sàn mô phỏng:{' '}
               <Text style={{ color: palette.text.primary, fontWeight: '700' }}>
                 {enableSimulatedBands ? 'BẬT' : 'TẮT'}
               </Text>
@@ -211,7 +211,7 @@ export default function ScenarioSwitcherModal() {
 
         <Card style={styles.section}>
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
-            KỊCH BẢN KIỂM THỬ (SCENARIOS/)
+            KỊCH BẢN KIỂM THỬ HỆ THỐNG
           </Text>
           {SCENARIOS.map((item) => {
             const active = scenario === item.id;

@@ -168,7 +168,7 @@ export default function WatchlistTabScreen() {
           >
             <RefreshCw size={12} color={palette.accent.brand} />
             <Text style={[styles.ctrlText, { color: palette.text.primary }]}>
-              Reconnect
+              Kết nối lại
             </Text>
           </Pressable>
 
@@ -184,7 +184,7 @@ export default function WatchlistTabScreen() {
           >
             <WifiOff size={12} color={palette.text.secondary} />
             <Text style={[styles.ctrlText, { color: palette.text.primary }]}>
-              Mock
+              Dữ liệu mẫu
             </Text>
           </Pressable>
 
@@ -218,7 +218,7 @@ export default function WatchlistTabScreen() {
                 },
               ]}
             >
-              {mockLiveTickerEnabled ? 'Live Tick: ON' : 'Demo Tick'}
+              {mockLiveTickerEnabled ? 'Mô phỏng giá: BẬT' : 'Mô phỏng giá'}
             </Text>
           </Pressable>
         </View>
@@ -274,7 +274,7 @@ export default function WatchlistTabScreen() {
             <View style={styles.padded}>
               <EmptyState
                 title="Chưa có dữ liệu quote"
-                description="Không có quote khả dụng cho nhóm mã đang theo dõi."
+                description="Hiện chưa có dữ liệu giá cho các mã đang theo dõi."
               />
             </View>
           }

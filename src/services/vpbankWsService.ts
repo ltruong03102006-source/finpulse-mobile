@@ -110,12 +110,12 @@ class VpbankWsService implements IVpbankWsService {
     }
 
     if (!vpbankRestService.hasAuthConfig()) {
-      this.startMockStream('Chưa cấu hình tài khoản/JWT trong .env — đang chạy MOCK');
+      this.startMockStream('Chưa thiết lập thông tin kết nối trực tuyến — đang dùng dữ liệu mô phỏng.');
       return;
     }
 
-    store.setStreamState('CONNECTING', 'Đang xác thực với VPBankS...');
-    this.log('Acquiring access_token via vpbankRestService...');
+    store.setStreamState('CONNECTING', 'Đang xác thực kết nối dữ liệu trực tuyến...');
+    this.log('Acquiring access_token via restService...');
     vpbankRestService
       .getValidAccessToken()
       .then((freshToken) => {
@@ -123,13 +123,13 @@ class VpbankWsService implements IVpbankWsService {
           return;
         }
         if (!freshToken) {
-          this.startMockStream('Không lấy được token — fallback MOCK');
+          this.startMockStream('Không thể khởi tạo phiên kết nối — tạm dùng dữ liệu mô phỏng.');
           return;
         }
         this.openWebSocketWithToken(freshToken);
       })
       .catch(() => {
-        this.startMockStream('Lỗi lấy token — fallback MOCK');
+        this.startMockStream('Xác thực kết nối thất bại — tạm dùng dữ liệu mô phỏng.');
       });
   }
 
@@ -167,7 +167,7 @@ class VpbankWsService implements IVpbankWsService {
           } catch {
             // Ignore
           }
-          this.startMockStream('WS timeout 10s (ngoài giờ hoặc bị chặn) — đang chạy MOCK');
+          this.startMockStream('Kết nối trực tuyến quá thời gian phản hồi — tạm dùng dữ liệu mô phỏng.');
         }
       }, 10_000);
 
@@ -211,7 +211,7 @@ class VpbankWsService implements IVpbankWsService {
 
       ws.onerror = () => {
         if (!this.isAuthenticated) {
-          const msg = 'Lỗi kết nối VPBankS WebSocket';
+          const msg = 'Không thể duy trì kết nối dữ liệu trực tuyến.';
           useLiveQuoteStore.getState().setStreamState('ERROR', msg);
           this.log(`WS error: ${msg}`);
         } else {
@@ -286,7 +286,7 @@ class VpbankWsService implements IVpbankWsService {
 
     this.isAuthenticated = false;
     this.log('Forced MOCK mode enabled');
-    this.startMockStream('Đã chuyển thủ công sang chế độ MOCK');
+    this.startMockStream('Đã chuyển sang chế độ dữ liệu mô phỏng.');
   }
 
   public toggleDemoTicker(): boolean {
@@ -306,7 +306,7 @@ class VpbankWsService implements IVpbankWsService {
         this.socket = null;
       }
       this.log('Demo Ticker ON (2s interval)');
-      this.startMockStream('Demo Ticker đang chạy mỗi 2 giây');
+      this.startMockStream('Chế độ mô phỏng biến động giá đang bật (cập nhật mỗi 2 giây).');
     } else {
       if (this.mockTimer) {
         clearInterval(this.mockTimer);
@@ -379,7 +379,7 @@ class VpbankWsService implements IVpbankWsService {
       stripMeta: true,
     });
     if (resyncMsg.type === 'resync_required') {
-      store.setStreamState('RECONNECTING', 'Đang đồng bộ snapshot REST...');
+      store.setStreamState('RECONNECTING', 'Đang đồng bộ lại dữ liệu thị trường mới nhất...');
       this.log('WS resync_required -> fetching REST /quotes snapshot');
       const targets =
         this.activeSymbols.size > 0
@@ -399,7 +399,7 @@ class VpbankWsService implements IVpbankWsService {
         );
         this.log(`Snapshot restored (${liveQuotes.length} quotes)`);
       } catch {
-        store.setStreamState('OFFLINE', 'Không thể đồng bộ lại snapshot');
+        store.setStreamState('OFFLINE', 'Không thể đồng bộ dữ liệu thị trường lúc này.');
         this.log('Snapshot resync failed -> OFFLINE');
       }
     }
@@ -445,7 +445,7 @@ class VpbankWsService implements IVpbankWsService {
           this.silentAuthConfirmTimer = null;
         }
         this.isAuthenticated = false;
-        const reason = String(authRes.data || 'Xác thực WS thất bại');
+        const reason = String(authRes.data || 'Xác thực kết nối trực tuyến không thành công.');
         useLiveQuoteStore.getState().setStreamState('ERROR', reason);
         this.log(`WS auth error: ${reason}`);
       }
@@ -587,11 +587,11 @@ class VpbankWsService implements IVpbankWsService {
 
     if (this.reconnectAttempts >= 4) {
       this.log('WS reconnect limit reached -> fallback MOCK');
-      this.startMockStream('Mất kết nối WS liên tục — tạm chuyển MOCK');
+      this.startMockStream('Kết nối trực tuyến bị gián đoạn — tạm chuyển sang dữ liệu mô phỏng.');
       return;
     }
 
-    const msg = `Đang thử kết nối lại (lần ${this.reconnectAttempts})...`;
+    const msg = `Đang khôi phục kết nối dữ liệu (lần ${this.reconnectAttempts})...`;
     useLiveQuoteStore.getState().setStreamState('RECONNECTING', msg);
     this.log(msg);
 

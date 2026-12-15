@@ -49,7 +49,7 @@ export function RatiosScorecardGrid({
     return (
       <EmptyState
         title="Chưa có dữ liệu tỷ số tài chính"
-        description="Nguồn API hiện tại chưa cung cấp chỉ số P/E, P/B, ROE hoặc hệ thống chưa đủ báo cáo đầu vào."
+        description="Hệ thống hiện chưa có dữ liệu đầu vào để tính P/E, P/B, ROE cho mã này."
       />
     );
   }
@@ -76,7 +76,7 @@ export function RatiosScorecardGrid({
           ]}
         >
           <Text style={[styles.noticeText, { color: palette.text.secondary }]}>
-            Thiếu dữ liệu đầu vào — chạm từng thẻ để xem lý do chi tiết (`reason`).
+            Thiếu dữ liệu đầu vào — chạm vào từng thẻ để xem lý do chi tiết.
           </Text>
         </View>
       ) : null}

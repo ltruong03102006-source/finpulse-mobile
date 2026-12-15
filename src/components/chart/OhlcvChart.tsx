@@ -380,7 +380,7 @@ export function OhlcvChart({ bars, initialMode = 'candle' }: OhlcvChartProps) {
 
       {parsedBars.length === 1 ? (
         <Text style={[styles.singleBarNote, { color: palette.text.muted }]}>
-          Hiển thị dữ liệu phiên hiện tại từ VPBankS OpenAPI (chưa hỗ trợ lịch sử nến nhiều ngày).
+          Đang hiển thị dữ liệu của phiên giao dịch hiện tại (chưa có dữ liệu lịch sử nhiều phiên).
         </Text>
       ) : null}
     </Card>

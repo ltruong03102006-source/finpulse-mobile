@@ -105,7 +105,7 @@ export default function SignalsTabScreen() {
               Tín hiệu Kỹ thuật
             </Text>
             <Text style={[styles.sub, { color: palette.text.secondary }]}>
-              Tính động MA20 · RSI(14) · KL đột biến từ OHLCV & WS
+              Phân tích tự động MA20 · RSI(14) · Thanh khoản theo phiên
             </Text>
           </View>
           <StreamStatusBadge

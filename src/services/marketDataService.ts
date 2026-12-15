@@ -48,8 +48,8 @@ class HybridMarketDataService implements IMarketApi {
       store.setRestStatus(
         'FALLBACK_MOCK',
         vpbankRestService.hasAuthConfig()
-          ? 'Đang ở chế độ QA/Strict Mock'
-          : 'Chưa cấu hình tài khoản/token VPBankS trong .env'
+          ? 'Đang sử dụng dữ liệu mô phỏng (chế độ kiểm thử).'
+          : 'Chưa thiết lập thông tin kết nối dữ liệu trực tuyến — đang hiển thị dữ liệu mẫu.'
       );
       return marketApi.listInstruments(params);
     }
@@ -130,10 +130,12 @@ class HybridMarketDataService implements IMarketApi {
       };
     } catch (err) {
       const reason =
-        err instanceof Error ? err.message : 'Lỗi kết nối VPBankS REST';
+        err instanceof Error
+          ? err.message
+          : 'Không thể kết nối máy chủ dữ liệu thị trường';
       store.setRestStatus(
         'FALLBACK_MOCK',
-        `${reason} → đang fallback Mock (5 mã). Kiểm tra quyền NeoAPI, IP Whitelist hoặc điền USERNAME/PASSWORD trong .env.`
+        `${reason}. Hệ thống tạm chuyển sang bộ dữ liệu mẫu (5 mã) để bạn tiếp tục sử dụng.`
       );
       return marketApi.listInstruments(params);
     }

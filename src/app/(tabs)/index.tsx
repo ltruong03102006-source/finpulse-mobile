@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { Sliders, SunMoon } from 'lucide-react-native';
+import { SunMoon } from 'lucide-react-native';
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -23,7 +23,6 @@ import {
   ErrorBanner,
   MarketRowSkeleton,
   SearchInput,
-  StreamStatusBadge,
 } from '@/components/ui';
 import {
   useDebounce,
@@ -80,8 +79,6 @@ export default function MarketTabScreen() {
   const resetFilters = useFilterStore((s) => s.resetFilters);
 
   const scenario = useScenarioStore((s) => s.scenario);
-  const streamState = useLiveQuoteStore((s) => s.streamState);
-  const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
   const restMode = useLiveQuoteStore((s) => s.restMode);
   const restNotice = useLiveQuoteStore((s) => s.restNotice);
   const watchlistSymbols = useWatchlistStore((s) => s.symbols);
@@ -145,10 +142,6 @@ export default function MarketTabScreen() {
           </View>
 
           <View style={styles.headerRight}>
-            <StreamStatusBadge
-              streamState={streamState}
-              wsTickCount={wsTickCount}
-            />
             <Pressable
               onPress={toggleTheme}
               hitSlop={8}
@@ -161,19 +154,6 @@ export default function MarketTabScreen() {
               ]}
             >
               <SunMoon size={16} color={palette.text.primary} />
-            </Pressable>
-            <Pressable
-              onPress={() => router.push('/modals/scenario-switcher')}
-              hitSlop={8}
-              style={[
-                styles.iconBtn,
-                {
-                  backgroundColor: palette.bg.surface,
-                  borderColor: palette.border.subtle,
-                },
-              ]}
-            >
-              <Sliders size={16} color={palette.accent.brand} />
             </Pressable>
           </View>
         </View>
@@ -219,7 +199,7 @@ export default function MarketTabScreen() {
             ]}
           >
             <Text style={[styles.scenarioText, { color: palette.stock.ref }]}>
-              QA Scenario đang bật: {scenario} (chạm để đổi)
+              Chế độ kiểm thử đang bật: {scenario} (chạm để thay đổi)
             </Text>
           </Pressable>
         ) : null}
@@ -323,7 +303,7 @@ export default function MarketTabScreen() {
                     { color: palette.accent.brand },
                   ]}
                 >
-                  Tải thêm mã (next_cursor)
+                  Tải thêm mã chứng khoán
                 </Text>
               </Pressable>
             ) : undefined

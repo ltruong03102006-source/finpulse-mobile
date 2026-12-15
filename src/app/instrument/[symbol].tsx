@@ -304,8 +304,7 @@ export default function InstrumentDetailScreen() {
                       { color: palette.text.secondary },
                     ]}
                   >
-                    Chưa có dữ liệu giao dịch (`latest_quote: null`) — Hồ sơ
-                    doanh nghiệp vẫn khả dụng bên dưới.
+                    Chưa ghi nhận dữ liệu khớp lệnh gần nhất — thông tin doanh nghiệp vẫn khả dụng bên dưới.
                   </Text>
                 </View>
               )}

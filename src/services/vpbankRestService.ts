@@ -280,7 +280,7 @@ class VpbankRestService {
   ): Promise<T> {
     const token = await this.getValidAccessToken(false);
     if (!token) {
-      throw new Error('VPBankS access_token unavailable');
+      throw new Error('Phiên xác thực dữ liệu thị trường không khả dụng');
     }
 
     const search = new URLSearchParams();
@@ -315,12 +315,12 @@ class VpbankRestService {
     }
 
     if (!response.ok) {
-      throw new Error(`VPBankS REST HTTP ${response.status}`);
+      throw new Error(`Máy chủ dữ liệu phản hồi lỗi (HTTP ${response.status})`);
     }
 
     const raw = (await response.json()) as VpbankApiEnvelope<T>;
     if (raw.status !== 1) {
-      throw new Error(raw.message || raw.code || 'VPBankS REST error');
+      throw new Error(raw.message || raw.code || 'Lỗi phản hồi từ máy chủ dữ liệu');
     }
 
     return sanitizePayload(raw.data);

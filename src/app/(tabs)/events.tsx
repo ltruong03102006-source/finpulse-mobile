@@ -81,7 +81,7 @@ export default function EventsTabScreen() {
             <View style={styles.rowGap}>
               <Activity size={16} color={palette.accent.brand} />
               <Text style={[styles.label, { color: palette.text.primary }]}>
-                Trạng thái API (/healthz & /readyz)
+                Trạng thái hệ thống & kết nối
               </Text>
             </View>
 
@@ -89,8 +89,8 @@ export default function EventsTabScreen() {
               <Badge
                 label={
                   systemQuery.isError
-                    ? 'DEGRADED'
-                    : `Health: ${systemQuery.data?.health.status ?? '...'}`
+                    ? 'GIÁN ĐOẠN'
+                    : `Hệ thống: ${systemQuery.data?.health.status === 'ok' ? 'Ổn định' : (systemQuery.data?.health.status ?? '...')}`
                 }
                 color={
                   systemQuery.isError ? palette.stock.down : palette.stock.up
@@ -101,7 +101,7 @@ export default function EventsTabScreen() {
                 size="sm"
               />
               <Badge
-                label={`Ready: ${systemQuery.data?.readiness.status ?? '...'}`}
+                label={`Dữ liệu: ${systemQuery.data?.readiness.status === 'ready' ? 'Sẵn sàng' : systemQuery.data?.readiness.status === 'degraded' ? 'Gián đoạn' : (systemQuery.data?.readiness.status ?? '...')}`}
                 color={
                   systemQuery.isError ? palette.stock.down : palette.accent.brand
                 }
@@ -125,7 +125,7 @@ export default function EventsTabScreen() {
           <View style={styles.rowBetween}>
             <View style={styles.infoCol}>
               <Text style={[styles.sub, { color: palette.text.secondary }]}>
-                Chế độ: {dataSourceMode === 'demo_seed' ? 'Demo Seed' : 'Strict Fixture'} · Scenario: {scenario}
+                Nguồn dữ liệu: {dataSourceMode === 'demo_seed' ? 'Mẫu mở rộng' : 'Mẫu chuẩn'} · Kịch bản: {scenario}
               </Text>
             </View>
 
@@ -160,7 +160,7 @@ export default function EventsTabScreen() {
                 <Text
                   style={[styles.pillText, { color: palette.accent.brand }]}
                 >
-                  QA
+                  Cấu hình
                 </Text>
               </Pressable>
             </View>
