@@ -18,14 +18,13 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
-import type { FundamentalPeriodData } from '../types/uiModels';
+import type {
+  FundamentalPeriodData,
+  ScoreHighlightChip,
+} from '../types/uiModels';
 import { formatDateVi, formatVndAmount } from '../utils/format';
 
-export interface ScoreHighlightChip {
-  key: string;
-  label: string;
-  tone: 'up' | 'down' | 'brand' | 'muted';
-}
+export type { ScoreHighlightChip };
 
 export interface FundamentalScoreBadgesProps {
   badges: ScoreHighlightChip[];

@@ -20,22 +20,14 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { MarketIndexItem } from '../types/uiModels';
 import {
   formatSignedChange,
   formatSignedPercent,
   formatVndAmount,
 } from '../utils/format';
 
-export interface MarketIndexItem {
-  code: string;
-  label: string;
-  value: number;
-  refValue: number;
-  change: number;
-  changePercent: number;
-  tradingValueVnd?: number;
-  sparklinePoints?: number[];
-}
+export type { MarketIndexItem };
 
 export interface MarketIndexTickerProps {
   indices: MarketIndexItem[];

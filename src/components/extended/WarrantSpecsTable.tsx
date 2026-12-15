@@ -14,20 +14,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { WarrantSpecsData } from '../types/uiModels';
 import { formatDateVi, formatStockPrice } from '../utils/format';
 
-export interface WarrantSpecsData {
-  symbol: string;
-  underlyingSymbol: string;
-  issuer: string;
-  warrantType: 'CALL' | 'PUT';
-  exercisePrice: number;
-  conversionRatio: string;
-  breakEvenPrice: number;
-  maturityDate: string;
-  daysToMaturity: number;
-  effectiveGearing?: number;
-}
+export type { WarrantSpecsData };
 
 export interface WarrantSpecsTableProps {
   specs: WarrantSpecsData;

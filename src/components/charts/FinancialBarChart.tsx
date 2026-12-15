@@ -15,13 +15,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { FinancialBarDatum } from '../types/uiModels';
 import { formatVndAmount } from '../utils/format';
 
-export interface FinancialBarDatum {
-  period: string;
-  revenue: number;
-  netIncome: number;
-}
+export type { FinancialBarDatum };
 
 export interface FinancialBarChartProps {
   data: FinancialBarDatum[];

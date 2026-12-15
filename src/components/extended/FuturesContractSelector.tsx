@@ -14,17 +14,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { FuturesContractItem } from '../types/uiModels';
 import { formatCompactVolume, formatDateVi } from '../utils/format';
 
-export interface FuturesContractItem {
-  symbol: string;
-  expiryDate: string;
-  lastPrice: number;
-  refPrice: number;
-  basis: number;
-  openInterest: number;
-  volume: number;
-}
+export type { FuturesContractItem };
 
 export interface FuturesContractSelectorProps {
   contracts: FuturesContractItem[];

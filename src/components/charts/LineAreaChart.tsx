@@ -24,13 +24,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
-import type { PriceTone } from '../types/uiModels';
+import type { LineAreaPoint, PriceTone } from '../types/uiModels';
 import { formatStockPrice } from '../utils/format';
 
-export interface LineAreaPoint {
-  label: string;
-  value: number;
-}
+export type { LineAreaPoint };
 
 export interface LineAreaChartProps {
   data: LineAreaPoint[];

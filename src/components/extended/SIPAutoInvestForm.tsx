@@ -17,17 +17,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { SIPAutoInvestPayload, SIPFrequency } from '../types/uiModels';
 import { formatVndAmount } from '../utils/format';
 
-export type SIPFrequency = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
-
-export interface SIPAutoInvestPayload {
-  fundCode: string;
-  amountVnd: number;
-  frequency: SIPFrequency;
-  executionDay: number;
-  autoDebitEnabled: boolean;
-}
+export type { SIPAutoInvestPayload, SIPFrequency };
 
 export interface SIPAutoInvestFormProps {
   fundCode: string;

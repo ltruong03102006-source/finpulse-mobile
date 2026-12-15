@@ -16,15 +16,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { MatchedTradeTick } from '../types/uiModels';
 import { formatCompactVolume } from '../utils/format';
 
-export interface MatchedTradeTick {
-  id: string;
-  time: string;
-  price: number;
-  volume: number;
-  side: 'M' | 'B' | 'ATO' | 'ATC';
-}
+export type { MatchedTradeTick };
 
 export interface TimeAndSalesFeedProps {
   trades: MatchedTradeTick[];

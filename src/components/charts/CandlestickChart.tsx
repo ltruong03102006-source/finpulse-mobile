@@ -29,23 +29,14 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { CandleDatum, TechnicalIndicatorKey } from '../types/uiModels';
 import {
   formatCompactVolume,
   formatDateVi,
   formatStockPrice,
 } from '../utils/format';
 
-export type TechnicalIndicatorKey = 'MA' | 'EMA' | 'BOLL' | 'RSI' | 'MACD';
-
-export interface CandleDatum {
-  time: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-  isComplete?: boolean;
-}
+export type { CandleDatum, TechnicalIndicatorKey };
 
 export interface CandlestickChartProps {
   bars: CandleDatum[];

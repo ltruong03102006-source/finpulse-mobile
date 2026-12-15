@@ -10,16 +10,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { HeatmapTile } from '../types/uiModels';
 import { formatSignedPercent } from '../utils/format';
 
-export interface HeatmapTile {
-  symbol: string;
-  ticker: string;
-  weight: number;
-  changePercent: number;
-  isCeiling?: boolean;
-  isFloor?: boolean;
-}
+export type { HeatmapTile };
 
 export interface MarketHeatmapProps {
   items: HeatmapTile[];

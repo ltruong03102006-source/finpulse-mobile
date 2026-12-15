@@ -18,19 +18,13 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type {
+  CorporateCalendarEvent,
+  CorporateEventKind,
+} from '../types/uiModels';
 import { formatDateVi, formatVndAmount } from '../utils/format';
 
-export type CorporateEventKind = 'CASH_DIVIDEND' | 'STOCK_DIVIDEND' | 'AGM';
-
-export interface CorporateCalendarEvent {
-  id: string;
-  symbol: string;
-  kind: CorporateEventKind;
-  exDate: string;
-  title: string;
-  cashPerShare?: number;
-  stockRatio?: string;
-}
+export type { CorporateCalendarEvent, CorporateEventKind };
 
 export interface CorporateActionCalendarProps {
   events: CorporateCalendarEvent[];

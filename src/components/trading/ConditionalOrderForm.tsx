@@ -16,24 +16,13 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
-import type { OrderSide } from '../types/uiModels';
+import type {
+  ConditionalOrderPayload,
+  ConditionalStrategyType,
+  OrderSide,
+} from '../types/uiModels';
 
-export type ConditionalStrategyType =
-  | 'STOP_LOSS'
-  | 'TAKE_PROFIT'
-  | 'TRAILING_STOP';
-
-export interface ConditionalOrderPayload {
-  symbol: string;
-  side: OrderSide;
-  strategy: ConditionalStrategyType;
-  triggerPrice: number;
-  trailingDelta: number;
-  orderPrice: number;
-  quantity: number;
-  validFrom: string;
-  validTo: string;
-}
+export type { ConditionalOrderPayload, ConditionalStrategyType };
 
 export interface ConditionalOrderFormProps {
   symbol: string;

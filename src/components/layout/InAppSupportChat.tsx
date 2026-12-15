@@ -17,20 +17,12 @@ import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 import { radius, spacing, touchTarget, useSemanticTokens } from '../theme/tokens';
 import { TEXT_FONT_MULTIPLIER, typeScale } from '../theme/typography';
+import type {
+  SupportChatAttachment,
+  SupportChatMessage,
+} from '../types/uiModels';
 
-export interface SupportChatAttachment {
-  type: 'ORDER' | 'IMAGE';
-  title: string;
-  subtitle?: string;
-}
-
-export interface SupportChatMessage {
-  id: string;
-  sender: 'USER' | 'AGENT';
-  text: string;
-  timestamp: string;
-  attachment?: SupportChatAttachment;
-}
+export type { SupportChatAttachment, SupportChatMessage };
 
 export interface InAppSupportChatProps {
   messages: SupportChatMessage[];

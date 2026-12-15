@@ -13,14 +13,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { AllocationSlice } from '../types/uiModels';
 import { formatVndAmount } from '../utils/format';
 
-export interface AllocationSlice {
-  key: string;
-  label: string;
-  value: number;
-  color: string;
-}
+export type { AllocationSlice };
 
 export interface AssetAllocationDonutProps {
   slices: AllocationSlice[];

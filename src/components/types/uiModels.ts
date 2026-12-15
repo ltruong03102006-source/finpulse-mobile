@@ -278,3 +278,202 @@ export interface PaywallPlan {
   features: string[];
   recommended?: boolean;
 }
+
+export type TechnicalIndicatorKey = 'MA' | 'EMA' | 'BOLL' | 'RSI' | 'MACD';
+
+export interface CandleDatum {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  isComplete?: boolean;
+}
+
+export interface FinancialBarDatum {
+  period: string;
+  revenue: number;
+  netIncome: number;
+}
+
+export interface LineAreaPoint {
+  label: string;
+  value: number;
+}
+
+export interface AllocationSlice {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface HeatmapTile {
+  symbol: string;
+  ticker: string;
+  weight: number;
+  changePercent: number;
+  isCeiling?: boolean;
+  isFloor?: boolean;
+}
+
+export interface MarketIndexItem {
+  code: string;
+  label: string;
+  value: number;
+  refValue: number;
+  change: number;
+  changePercent: number;
+  tradingValueVnd?: number;
+  sparklinePoints?: number[];
+}
+
+export interface MatchedTradeTick {
+  id: string;
+  time: string;
+  price: number;
+  volume: number;
+  side: 'M' | 'B' | 'ATO' | 'ATC';
+}
+
+export type ConditionalStrategyType =
+  | 'STOP_LOSS'
+  | 'TAKE_PROFIT'
+  | 'TRAILING_STOP';
+
+export interface ConditionalOrderPayload {
+  symbol: string;
+  side: OrderSide;
+  strategy: ConditionalStrategyType;
+  triggerPrice: number;
+  trailingDelta: number;
+  orderPrice: number;
+  quantity: number;
+  validFrom: string;
+  validTo: string;
+}
+
+export interface FuturesContractItem {
+  symbol: string;
+  expiryDate: string;
+  lastPrice: number;
+  refPrice: number;
+  basis: number;
+  openInterest: number;
+  volume: number;
+}
+
+export interface DerivativesPositionItem {
+  id: string;
+  contractSymbol: string;
+  side: 'LONG' | 'SHORT';
+  contractsQty: number;
+  entryPrice: number;
+  markPrice: number;
+  initialMarginVnd: number;
+  unrealizedPnlVnd: number;
+}
+
+export type SIPFrequency = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
+
+export interface SIPAutoInvestPayload {
+  fundCode: string;
+  amountVnd: number;
+  frequency: SIPFrequency;
+  executionDay: number;
+  autoDebitEnabled: boolean;
+}
+
+export interface WarrantSpecsData {
+  symbol: string;
+  underlyingSymbol: string;
+  issuer: string;
+  warrantType: 'CALL' | 'PUT';
+  exercisePrice: number;
+  conversionRatio: string;
+  breakEvenPrice: number;
+  maturityDate: string;
+  daysToMaturity: number;
+  effectiveGearing?: number;
+}
+
+export type CorporateEventKind = 'CASH_DIVIDEND' | 'STOCK_DIVIDEND' | 'AGM';
+
+export interface CorporateCalendarEvent {
+  id: string;
+  symbol: string;
+  kind: CorporateEventKind;
+  exDate: string;
+  title: string;
+  cashPerShare?: number;
+  stockRatio?: string;
+}
+
+export interface SupportChatAttachment {
+  type: 'ORDER' | 'IMAGE';
+  title: string;
+  subtitle?: string;
+}
+
+export interface SupportChatMessage {
+  id: string;
+  sender: 'USER' | 'AGENT';
+  text: string;
+  timestamp: string;
+  attachment?: SupportChatAttachment;
+}
+
+export interface ScoreHighlightChip {
+  key: string;
+  label: string;
+  tone: 'up' | 'down' | 'brand' | 'muted';
+}
+
+export interface IntradayOrderItem {
+  id: string;
+  symbol: string;
+  ticker: string;
+  exchange: ExchangeCode;
+  subAccountCode: string;
+  side: OrderSide;
+  orderType: OrderType;
+  orderPrice: number;
+  matchedPrice: number | null;
+  quantity: number;
+  matchedQty: number;
+  status: OrderStatus;
+  rejectReason?: string;
+  placedAt: string;
+}
+
+export interface WithdrawCashPayload {
+  bankAccountId: string;
+  amountVnd: number;
+  transferFeeVnd: number;
+  netReceivedVnd: number;
+  note?: string;
+}
+
+export type CashTransactionType =
+  | 'DEPOSIT'
+  | 'WITHDRAW'
+  | 'CASH_ADVANCE'
+  | 'DIVIDEND'
+  | 'TRADE_SETTLEMENT'
+  | 'FEE_TAX';
+
+export type CashTransactionStatus = 'COMPLETED' | 'PENDING' | 'FAILED';
+
+export interface CashTransactionItem {
+  id: string;
+  type: CashTransactionType;
+  title: string;
+  description: string;
+  amountVnd: number;
+  direction: 'IN' | 'OUT';
+  status: CashTransactionStatus;
+  timestamp: string;
+  subAccountCode?: string;
+  symbol?: string;
+}

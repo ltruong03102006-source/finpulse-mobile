@@ -15,18 +15,10 @@ import {
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
+import type { DerivativesPositionItem } from '../types/uiModels';
 import { formatSignedChange, formatVndAmount } from '../utils/format';
 
-export interface DerivativesPositionItem {
-  id: string;
-  contractSymbol: string;
-  side: 'LONG' | 'SHORT';
-  contractsQty: number;
-  entryPrice: number;
-  markPrice: number;
-  initialMarginVnd: number;
-  unrealizedPnlVnd: number;
-}
+export type { DerivativesPositionItem };
 
 export interface LongShortPositionCardProps {
   position: DerivativesPositionItem;
