@@ -15,7 +15,7 @@ import { TEXT_FONT_MULTIPLIER, typeScale } from '../theme/typography';
 
 export interface StateEmptyErrorProps {
   mode: 'loading' | 'empty' | 'error';
-  skeletonVariant?: 'row' | 'card' | 'chart';
+  skeletonVariant?: 'row' | 'card' | 'chart' | 'orderbook';
   skeletonCount?: number;
   title?: string;
   description?: string;
@@ -93,6 +93,33 @@ export function ChartSkeleton() {
   );
 }
 
+export function OrderBookSkeleton({ rows = 3 }: { rows?: number }) {
+  const tokens = useSemanticTokens();
+
+  return (
+    <Card
+      style={[
+        styles.chartSkeleton,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: tokens.borderSubtle,
+        },
+      ]}
+    >
+      <HStack className="items-center justify-between">
+        <Skeleton style={{ width: 96, height: 14, borderRadius: radius.sm }} />
+        <Skeleton style={{ width: 96, height: 14, borderRadius: radius.sm }} />
+      </HStack>
+      {Array.from({ length: rows }).map((_, idx) => (
+        <HStack key={idx} className="items-center gap-2">
+          <Skeleton style={{ flex: 1, height: 22, borderRadius: radius.sm }} />
+          <Skeleton style={{ flex: 1, height: 22, borderRadius: radius.sm }} />
+        </HStack>
+      ))}
+    </Card>
+  );
+}
+
 /**
  * Unified state presenter covering `loading` (Skeleton), `empty`, and `error` with Retry CTA.
  */
@@ -118,6 +145,9 @@ export function StateEmptyError({
           }
           if (skeletonVariant === 'chart') {
             return <ChartSkeleton key={idx} />;
+          }
+          if (skeletonVariant === 'orderbook') {
+            return <OrderBookSkeleton key={idx} />;
           }
           return <CardSkeleton key={idx} />;
         })}

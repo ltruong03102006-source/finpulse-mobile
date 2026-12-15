@@ -18,3 +18,5 @@ export {
   GluestackUIProvider,
   type ModeType,
 } from './ui/gluestack-ui-provider';
+export { Skeleton, SkeletonText } from './ui/skeleton';
+export { Spinner } from './ui/spinner';
