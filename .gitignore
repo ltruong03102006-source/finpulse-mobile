@@ -33,6 +33,7 @@ yarn-error.*
 # local env files
 .env
 .env*.local
+.env.eas-simulator
 !.env.example
 
 # typescript
@@ -44,3 +45,6 @@ example
 # generated native folders
 /ios
 /android
+
+# local agent tooling
+.agents/
