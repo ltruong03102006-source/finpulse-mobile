@@ -1,4 +1,4 @@
-import type { ApiErrorCode } from '@/types';
+import type { ApiErrorCode, PriceBasis } from '@/types';
 import { safeBig } from './stockMath';
 
 /**
@@ -153,4 +153,19 @@ const API_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
 
 export function mapApiErrorToMessage(code: ApiErrorCode): string {
   return API_ERROR_MESSAGES[code] ?? `Lỗi hệ thống (${code}).`;
+}
+
+const PRICE_BASIS_LABELS: Record<string, string> = {
+  unadjusted: 'Giá chưa điều chỉnh',
+  adjusted: 'Giá đã điều chỉnh',
+};
+
+/**
+ * Formats an API price basis code into a user-friendly Vietnamese label.
+ */
+export function formatPriceBasis(basis: PriceBasis | undefined): string {
+  if (!basis) {
+    return 'Giá chưa điều chỉnh';
+  }
+  return PRICE_BASIS_LABELS[basis] ?? basis;
 }

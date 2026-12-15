@@ -16,7 +16,6 @@ import {
   CardSkeleton,
   EmptyState,
   ErrorBanner,
-  StreamStatusBadge,
 } from '@/components/ui';
 import {
   useInstrumentsQuery,
@@ -24,7 +23,6 @@ import {
   useSyncStreamSymbols,
   useTechnicalSignal,
 } from '@/hooks';
-import { useLiveQuoteStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 import type { InstrumentProfile } from '@/types';
@@ -73,9 +71,6 @@ export default function SignalsTabScreen() {
   const { palette } = usePalette();
   const [filter, setFilter] = useState<SignalFilter>('ALL');
 
-  const streamState = useLiveQuoteStore((s) => s.streamState);
-  const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
-
   const instrumentsQuery = useInstrumentsQuery({ hasQuoteOnly: false });
 
   const instruments = useMemo(
@@ -108,10 +103,6 @@ export default function SignalsTabScreen() {
               Phân tích tự động MA20 · RSI(14) · Thanh khoản theo phiên
             </Text>
           </View>
-          <StreamStatusBadge
-            streamState={streamState}
-            wsTickCount={wsTickCount}
-          />
         </View>
 
         <View style={styles.filterRow}>

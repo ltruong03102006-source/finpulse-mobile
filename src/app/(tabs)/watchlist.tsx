@@ -19,7 +19,6 @@ import {
   EmptyState,
   ErrorBanner,
   MarketRowSkeleton,
-  StreamStatusBadge,
 } from '@/components/ui';
 import {
   useInstrumentsQuery,
@@ -64,8 +63,6 @@ export default function WatchlistTabScreen() {
   const watchedSymbols = useWatchlistStore((s) => s.symbols);
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
 
-  const streamState = useLiveQuoteStore((s) => s.streamState);
-  const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
   const lastError = useLiveQuoteStore((s) => s.lastError);
   const mockLiveTickerEnabled = useScenarioStore(
     (s) => s.mockLiveTickerEnabled
@@ -142,10 +139,6 @@ export default function WatchlistTabScreen() {
                 Thêm mã
               </Text>
             </Pressable>
-            <StreamStatusBadge
-              streamState={streamState}
-              wsTickCount={wsTickCount}
-            />
           </View>
         </View>
 

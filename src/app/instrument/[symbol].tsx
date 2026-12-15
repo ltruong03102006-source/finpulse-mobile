@@ -60,6 +60,7 @@ import {
 import {
   formatCompactVolume,
   formatDateSafe,
+  formatPriceBasis,
   formatVndPrice,
   parseInstrumentSymbol,
 } from '@/utils/formatters';
@@ -226,7 +227,7 @@ export default function InstrumentDetailScreen() {
                       align="left"
                     />
                     <Badge
-                      label={mergedQuote.price_basis}
+                      label={formatPriceBasis(mergedQuote.price_basis)}
                       size="sm"
                     />
                   </View>
