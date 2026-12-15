@@ -4,7 +4,8 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Card, StreamStatusBadge } from '@/components/ui';
+import { SessionStatusBanner, type SessionPhase } from '@/components';
+import { Card } from '@/components/ui/card';
 import { vpbankWsService } from '@/services/vpbankWsService';
 import { useLiveQuoteStore, useScenarioStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
@@ -47,6 +48,26 @@ export default function ScenarioSwitcherModal() {
   const wsTickCount = useLiveQuoteStore((s) => s.wsTickCount);
   const clearLiveQuotes = useLiveQuoteStore((s) => s.clearLiveQuotes);
 
+  const sessionPhase: SessionPhase =
+    streamState === 'LIVE'
+      ? 'CONTINUOUS'
+      : streamState === 'RECONNECTING' || streamState === 'CONNECTING'
+        ? 'RECONNECTING'
+        : streamState === 'ERROR' || streamState === 'OFFLINE'
+          ? 'OFFLINE'
+          : 'CLOSED';
+
+  const statusText =
+    streamState === 'LIVE' && wsTickCount === 0
+      ? 'Đã kết nối (chờ khớp)'
+      : streamState === 'LIVE'
+        ? `Trực tuyến (${wsTickCount} tick)`
+        : streamState === 'MOCK'
+          ? 'Dữ liệu mô phỏng'
+          : streamState === 'RECONNECTING' || streamState === 'CONNECTING'
+            ? 'Đang kết nối...'
+            : 'Ngoại tuyến';
+
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
@@ -67,14 +88,23 @@ export default function ScenarioSwitcherModal() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.section}>
+        <Card
+          style={[
+            styles.section,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <View style={styles.rowBetween}>
             <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
               KẾT NỐI DỮ LIỆU TRỰC TUYẾN
             </Text>
-            <StreamStatusBadge
-              streamState={streamState}
-              wsTickCount={wsTickCount}
+            <SessionStatusBanner
+              phase={sessionPhase}
+              variant="compact"
+              message={statusText}
             />
           </View>
 
@@ -144,7 +174,15 @@ export default function ScenarioSwitcherModal() {
           </Pressable>
         </Card>
 
-        <Card style={styles.section}>
+        <Card
+          style={[
+            styles.section,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
             CHẾ ĐỘ DỮ LIỆU MÔ PHỎNG
           </Text>
@@ -210,7 +248,15 @@ export default function ScenarioSwitcherModal() {
           </Pressable>
         </Card>
 
-        <Card style={styles.section}>
+        <Card
+          style={[
+            styles.section,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
             KỊCH BẢN KIỂM THỬ HỆ THỐNG
           </Text>
@@ -267,7 +313,12 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: typography.sizes.lg, fontWeight: '800' },
   content: { padding: spacing.lg, gap: spacing.md },
-  section: { gap: spacing.sm },
+  section: {
+    gap: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md + 2,
+  },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -11,12 +11,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { TechnicalSignalCard } from '@/components/financials';
 import {
-  CardSkeleton,
-  EmptyState,
-  ErrorBanner,
-} from '@/components/ui';
+  StateEmptyError,
+  TechnicalSignalCard,
+  type SignalAction,
+} from '@/components';
 import {
   useInstrumentsQuery,
   useQuotesSnapshotQuery,
@@ -25,10 +24,17 @@ import {
 } from '@/hooks';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import type { InstrumentProfile } from '@/types';
+import { ApiHttpError, type InstrumentProfile } from '@/types';
+import { mapApiErrorToMessage } from '@/utils/formatters';
 import type { TechnicalSignalType } from '@/utils/technicalIndicators';
 
 type SignalFilter = 'ALL' | TechnicalSignalType;
+
+const SIGNAL_TO_ACTION: Record<TechnicalSignalType, SignalAction> = {
+  MUA: 'BUY',
+  BÁN: 'SELL',
+  'THEO DÕI': 'WATCH',
+};
 
 const SignalListItem = React.memo(function SignalListItem({
   profile,
@@ -44,7 +50,7 @@ const SignalListItem = React.memo(function SignalListItem({
   if (isLoading) {
     return (
       <View style={styles.itemSpacer}>
-        <CardSkeleton height={140} />
+        <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={1} />
       </View>
     );
   }
@@ -56,10 +62,17 @@ const SignalListItem = React.memo(function SignalListItem({
   return (
     <View style={styles.itemSpacer}>
       <TechnicalSignalCard
-        symbol={profile.symbol}
-        exchangeCode={profile.exchange_code}
-        companyName={profile.company_name}
-        analysis={analysis}
+        data={{
+          symbol: profile.symbol,
+          exchange: profile.exchange_code,
+          companyName: profile.company_name,
+          action: SIGNAL_TO_ACTION[analysis.signal],
+          ma20: analysis.ma20,
+          rsi14: analysis.rsi14,
+          volumeRatio: analysis.volumeRatio,
+          barCount: analysis.barCount,
+          reasons: analysis.reasons,
+        }}
         onPress={() => onPress(profile.symbol)}
       />
     </View>
@@ -144,14 +157,20 @@ export default function SignalsTabScreen() {
 
       {instrumentsQuery.isLoading ? (
         <View style={styles.padded}>
-          <CardSkeleton height={140} />
-          <CardSkeleton height={140} />
+          <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={2} />
         </View>
       ) : instrumentsQuery.isError ? (
         <View style={styles.padded}>
-          <ErrorBanner
-            error={instrumentsQuery.error}
-            onRetry={() => instrumentsQuery.refetch()}
+          <StateEmptyError
+            mode="error"
+            description={
+              instrumentsQuery.error instanceof ApiHttpError
+                ? mapApiErrorToMessage(instrumentsQuery.error.code)
+                : instrumentsQuery.error instanceof Error
+                  ? instrumentsQuery.error.message
+                  : 'Đã xảy ra lỗi kết nối.'
+            }
+            onAction={() => instrumentsQuery.refetch()}
           />
         </View>
       ) : (
@@ -181,7 +200,8 @@ export default function SignalsTabScreen() {
           )}
           ListEmptyComponent={
             <View style={styles.padded}>
-              <EmptyState
+              <StateEmptyError
+                mode="empty"
                 title="Chưa có dữ liệu tính tín hiệu"
                 description="Không có mã chứng khoán nào khả dụng để phân tích kỹ thuật."
                 icon={<TrendingUp size={22} color={palette.accent.brand} />}

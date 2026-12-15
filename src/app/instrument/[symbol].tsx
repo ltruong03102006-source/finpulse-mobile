@@ -6,7 +6,7 @@ import {
   FileText,
   Star,
 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Linking,
   Pressable,
@@ -19,25 +19,27 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OhlcvChart } from '@/components/chart';
 import {
-  CorporateActionRow,
+  CandlestickChart,
+  CorporateActionCard,
+  ExchangeTag,
+  FinancialMetricsGrid,
   FundamentalScoreBadges,
-  FundamentalsCard,
-  RatiosScorecardGrid,
+  FundamentalsSummaryCard,
+  IndicatorToolbar,
+  PriceBadge,
+  StateEmptyError,
+  SymbolAvatar,
   TechnicalSignalCard,
-} from '@/components/financials';
-import {
-  Badge,
-  Card,
-  CardSkeleton,
-  ChartSkeleton,
-  EmptyState,
-  ErrorBanner,
-  ExchangeBadge,
-  PriceText,
-  TickerAvatar,
-} from '@/components/ui';
+  type CandleDatum,
+  type FinancialMetricItem,
+  type FundamentalPeriodData,
+  type ScoreHighlightChip,
+  type SignalAction,
+  type TechnicalIndicatorKey,
+} from '@/components';
+import { Badge, BadgeText } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import {
   useCorporateActionsQuery,
   useFundamentalsQuery,
@@ -48,11 +50,13 @@ import {
   useSyncStreamSymbols,
   useTechnicalSignal,
 } from '@/hooks';
-import { useWatchlistStore } from '@/store';
+import { useScenarioStore, useWatchlistStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 import {
   ApiHttpError,
+  type FinancialRatio,
+  type LiveQuote,
   type MarketInterval,
   type PeriodType,
 } from '@/types';
@@ -61,10 +65,82 @@ import {
   formatDateSafe,
   formatPriceBasis,
   formatVndPrice,
+  mapApiErrorToMessage,
   parseInstrumentSymbol,
 } from '@/utils/formatters';
+import {
+  computeQuoteMetrics,
+  computeSimulatedBands,
+  safeBig,
+} from '@/utils/stockMath';
+import type { TechnicalSignalType } from '@/utils/technicalIndicators';
 
 type DetailTab = 'overview' | 'financials' | 'actions';
+
+const RATIO_LABELS: Record<string, string> = {
+  eps_ttm: 'EPS (TTM)',
+  pe_ttm: 'P/E (TTM)',
+  pb: 'P/B',
+  roe_ttm: 'ROE (TTM)',
+  roa_ttm: 'ROA (TTM)',
+  gross_margin_ttm: 'Biên LN gộp',
+  net_margin_ttm: 'Biên LN ròng',
+  revenue_growth_yoy: 'Tăng trưởng DT',
+  net_income_growth_yoy: 'Tăng trưởng LN',
+};
+
+const SIGNAL_TO_ACTION: Record<TechnicalSignalType, SignalAction> = {
+  MUA: 'BUY',
+  BÁN: 'SELL',
+  'THEO DÕI': 'WATCH',
+};
+
+function deriveScoreChips(ratios: FinancialRatio[]): ScoreHighlightChip[] {
+  const findVal = (code: FinancialRatio['code']) =>
+    safeBig(ratios.find((r) => r.code === code)?.value);
+
+  const roe = findVal('roe_ttm');
+  const netMargin = findVal('net_margin_ttm');
+  const revGrowth = findVal('revenue_growth_yoy');
+  const pe = findVal('pe_ttm');
+
+  const chips: ScoreHighlightChip[] = [];
+  if (roe && roe.gte(15)) {
+    chips.push({ key: 'roe', label: `Sinh lời tốt · ROE ${roe.toFixed(1)}%`, tone: 'up' });
+  }
+  if (netMargin && netMargin.gte(10)) {
+    chips.push({ key: 'margin', label: `Biên ròng cao · ${netMargin.toFixed(1)}%`, tone: 'up' });
+  }
+  if (revGrowth) {
+    if (revGrowth.gt(0)) {
+      chips.push({ key: 'growth', label: `Tăng trưởng DT +${revGrowth.toFixed(1)}%`, tone: 'brand' });
+    } else if (revGrowth.lt(0)) {
+      chips.push({ key: 'growth_neg', label: `DT giảm ${revGrowth.toFixed(1)}%`, tone: 'down' });
+    }
+  }
+  if (pe && pe.gt(0) && pe.lte(18)) {
+    chips.push({ key: 'pe', label: `Định giá P/E ${pe.toFixed(2)}x`, tone: 'brand' });
+  }
+  if (chips.length === 0) {
+    const anyAvailable = ratios.some((r) => r.value !== null);
+    chips.push({
+      key: 'empty',
+      label: anyAvailable ? 'Trung tính' : 'Thiếu dữ liệu tỷ số',
+      tone: 'muted',
+    });
+  }
+  return chips;
+}
+
+function formatErrorText(err: unknown): string {
+  if (err instanceof ApiHttpError) {
+    return mapApiErrorToMessage(err.code);
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return 'Đã xảy ra lỗi kết nối.';
+}
 
 export default function InstrumentDetailScreen() {
   const router = useRouter();
@@ -83,9 +159,13 @@ export default function InstrumentDetailScreen() {
   );
   const [interval, setInterval] = useState<MarketInterval>('1d');
   const [periodType, setPeriodType] = useState<PeriodType>('quarter');
+  const [activeIndicators, setActiveIndicators] = useState<
+    TechnicalIndicatorKey[]
+  >(['MA']);
 
   const isWatched = useWatchlistStore((s) => s.symbols.includes(symbol));
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
+  const enableSimulatedBands = useScenarioStore((s) => s.enableSimulatedBands);
   const savedNote = useWatchlistStore((s) => s.notesBySymbol[symbol] ?? '');
   const setNote = useWatchlistStore((s) => s.setNote);
   const [noteDraft, setNoteDraft] = useState(savedNote);
@@ -109,6 +189,78 @@ export default function InstrumentDetailScreen() {
   );
 
   const profile = detailQuery.data?.profile;
+  const quoteMetrics = useMemo(
+    () => computeQuoteMetrics(mergedQuote),
+    [mergedQuote]
+  );
+  const quoteBands = useMemo(() => {
+    const live = mergedQuote as LiveQuote | undefined;
+    const refPrice = live?.refPrice ?? mergedQuote?.open ?? null;
+    let ceilPrice = live?.ceilingPrice ?? null;
+    let floorPrice = live?.floorPrice ?? null;
+    if ((!ceilPrice || !floorPrice) && enableSimulatedBands && refPrice) {
+      const sim = computeSimulatedBands(
+        refPrice,
+        profile?.exchange_code ?? (exchange || 'HOSE')
+      );
+      if (sim) {
+        ceilPrice = ceilPrice ?? sim.ceiling;
+        floorPrice = floorPrice ?? sim.floor;
+      }
+    }
+    return { refPrice, ceilPrice, floorPrice };
+  }, [mergedQuote, enableSimulatedBands, profile?.exchange_code, exchange]);
+
+  const ratioMetrics = useMemo<FinancialMetricItem[]>(() => {
+    return (ratiosQuery.data?.ratios ?? []).map((r) => ({
+      code: r.code,
+      label: RATIO_LABELS[r.code] ?? r.code.toUpperCase(),
+      value: r.value,
+      unit: r.unit,
+      reason: r.reason ?? null,
+    }));
+  }, [ratiosQuery.data]);
+
+  const fundamentalPeriods = useMemo<FundamentalPeriodData[]>(() => {
+    const facts = fundamentalsQuery.data?.data ?? [];
+    const map = new Map<string, FundamentalPeriodData>();
+    for (const fact of facts) {
+      const existing = map.get(fact.fiscal_period) ?? {
+        fiscalPeriod: fact.fiscal_period,
+        revenue: null,
+        netIncome: null,
+        publishedAt: fact.published_at,
+        publishedKnown: fact.published_at_known === 1,
+      };
+      if (fact.metric_code === 'revenue') {
+        existing.revenue = fact.metric_value;
+      } else if (fact.metric_code === 'net_income_attributable') {
+        existing.netIncome = fact.metric_value;
+      }
+      map.set(fact.fiscal_period, existing);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      b.fiscalPeriod.localeCompare(a.fiscalPeriod)
+    );
+  }, [fundamentalsQuery.data]);
+  const candleBars = useMemo<CandleDatum[]>(() => {
+    return (ohlcvQuery.data?.data ?? []).map((b) => ({
+      time: b.session_date || b.bar_start,
+      open: Number(b.open),
+      high: Number(b.high),
+      low: Number(b.low),
+      close: Number(b.close),
+      volume: Number(b.volume),
+      isComplete: b.is_complete !== 0,
+    }));
+  }, [ohlcvQuery.data]);
+
+  const toggleIndicator = (key: TechnicalIndicatorKey) => {
+    setActiveIndicators((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+
   const is404 =
     detailQuery.isError &&
     detailQuery.error instanceof ApiHttpError &&
@@ -148,16 +300,16 @@ export default function InstrumentDetailScreen() {
         </Pressable>
 
         <View style={styles.titleCluster}>
-          <TickerAvatar
+          <SymbolAvatar
             symbol={symbol}
             sector={profile?.sector}
-            exchangeCode={profile?.exchange_code ?? (exchange || 'HOSE')}
+            exchange={profile?.exchange_code ?? (exchange || 'HOSE')}
             size={30}
           />
           <Text style={[styles.tickerTitle, { color: palette.text.primary }]}>
             {ticker}
           </Text>
-          <ExchangeBadge
+          <ExchangeTag
             exchange={profile?.exchange_code ?? (exchange || 'HOSE')}
           />
         </View>
@@ -175,7 +327,8 @@ export default function InstrumentDetailScreen() {
 
       {is404 ? (
         <View style={styles.padded}>
-          <EmptyState
+          <StateEmptyError
+            mode="empty"
             title="Không tìm thấy mã chứng khoán (404)"
             description={`Mã ${symbol} không tồn tại trong hệ thống hoặc chưa có hồ sơ niêm yết.`}
             actionLabel="Quay lại"
@@ -198,14 +351,23 @@ export default function InstrumentDetailScreen() {
         >
           {/* Sticky Quote Header */}
           {detailQuery.isLoading ? (
-            <CardSkeleton height={130} />
+            <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={1} />
           ) : detailQuery.isError ? (
-            <ErrorBanner
-              error={detailQuery.error}
-              onRetry={() => detailQuery.refetch()}
+            <StateEmptyError
+              mode="error"
+              description={formatErrorText(detailQuery.error)}
+              onAction={() => detailQuery.refetch()}
             />
           ) : (
-            <Card style={styles.quoteHeaderCard}>
+            <Card
+              style={[
+                styles.quoteHeaderCard,
+                {
+                  backgroundColor: palette.bg.surface,
+                  borderColor: palette.border.subtle,
+                },
+              ]}
+            >
               <Text
                 style={[styles.companyName, { color: palette.text.secondary }]}
                 numberOfLines={2}
@@ -216,16 +378,33 @@ export default function InstrumentDetailScreen() {
               {mergedQuote ? (
                 <>
                   <View style={styles.priceRow}>
-                    <PriceText
-                      quote={mergedQuote}
-                      exchangeCode={profile?.exchange_code ?? 'HOSE'}
+                    <PriceBadge
+                      price={quoteMetrics.close}
+                      refPrice={quoteBands.refPrice}
+                      ceilPrice={quoteBands.ceilPrice}
+                      floorPrice={quoteBands.floorPrice}
+                      change={quoteMetrics.change}
+                      changePercent={quoteMetrics.changePercent}
                       size="lg"
                       align="left"
                     />
                     <Badge
-                      label={formatPriceBasis(mergedQuote.price_basis)}
-                      size="sm"
-                    />
+                      style={{
+                        backgroundColor: palette.bg.elevated,
+                        borderRadius: radius.sm,
+                      }}
+                    >
+                      <BadgeText
+                        style={{
+                          color: palette.text.secondary,
+                          fontSize: 11,
+                          fontWeight: '700',
+                          textTransform: 'none',
+                        }}
+                      >
+                        {formatPriceBasis(mergedQuote.price_basis)}
+                      </BadgeText>
+                    </Badge>
                   </View>
 
                   <View
@@ -307,7 +486,9 @@ export default function InstrumentDetailScreen() {
               )}
 
               {ratiosQuery.data?.ratios && ratiosQuery.data.ratios.length > 0 ? (
-                <FundamentalScoreBadges ratios={ratiosQuery.data.ratios} />
+                <FundamentalScoreBadges
+                  badges={deriveScoreChips(ratiosQuery.data.ratios)}
+                />
               ) : null}
             </Card>
           )}
@@ -405,20 +586,48 @@ export default function InstrumentDetailScreen() {
               </View>
 
               {ohlcvQuery.isLoading ? (
-                <ChartSkeleton />
+                <StateEmptyError mode="loading" skeletonVariant="chart" skeletonCount={1} />
               ) : ohlcvQuery.isError ? (
-                <ErrorBanner
-                  error={ohlcvQuery.error}
-                  onRetry={() => ohlcvQuery.refetch()}
+                <StateEmptyError
+                  mode="error"
+                  description={formatErrorText(ohlcvQuery.error)}
+                  onAction={() => ohlcvQuery.refetch()}
                 />
               ) : (
-                <OhlcvChart bars={ohlcvQuery.data?.data ?? []} />
+                <>
+                  <IndicatorToolbar
+                    activeIndicators={activeIndicators}
+                    onToggle={toggleIndicator}
+                    availableIndicators={['MA', 'EMA']}
+                  />
+                  <CandlestickChart
+                    bars={candleBars}
+                    activeIndicators={activeIndicators}
+                  />
+                </>
               )}
 
-              <TechnicalSignalCard analysis={technicalAnalysis} />
+              <TechnicalSignalCard
+                data={{
+                  action: SIGNAL_TO_ACTION[technicalAnalysis.signal],
+                  ma20: technicalAnalysis.ma20,
+                  rsi14: technicalAnalysis.rsi14,
+                  volumeRatio: technicalAnalysis.volumeRatio,
+                  barCount: technicalAnalysis.barCount,
+                  reasons: technicalAnalysis.reasons,
+                }}
+              />
 
               {profile ? (
-                <Card style={styles.profileCard}>
+                <Card
+                  style={[
+                    styles.profileCard,
+                    {
+                      backgroundColor: palette.bg.surface,
+                      borderColor: palette.border.subtle,
+                    },
+                  ]}
+                >
                   <View style={styles.cardTitleRow}>
                     <Building2 size={15} color={palette.accent.brand} />
                     <Text
@@ -490,7 +699,15 @@ export default function InstrumentDetailScreen() {
               ) : null}
 
               {/* Personal Symbol Note (In-memory + AsyncStorage) */}
-              <Card style={styles.profileCard}>
+              <Card
+                style={[
+                  styles.profileCard,
+                  {
+                    backgroundColor: palette.bg.surface,
+                    borderColor: palette.border.subtle,
+                  },
+                ]}
+              >
                 <View style={styles.cardTitleRow}>
                   <FileText size={15} color={palette.stock.ref} />
                   <Text
@@ -526,45 +743,44 @@ export default function InstrumentDetailScreen() {
           {/* Sub-tab 2: Ratios & Fundamentals */}
           {activeTab === 'financials' ? (
             <View style={styles.tabContent}>
-              {ratiosQuery.isLoading ? (
-                <CardSkeleton height={180} />
-              ) : ratiosQuery.isError ? (
-                <ErrorBanner
-                  error={ratiosQuery.error}
-                  onRetry={() => ratiosQuery.refetch()}
-                />
-              ) : (
-                <RatiosScorecardGrid
-                  data={ratiosQuery.data}
-                  onInspectRatio={(ratio, formulaVersion) =>
-                    router.push({
-                      pathname: '/modals/ratio-info',
-                      params: {
-                        code: ratio.code,
-                        value: ratio.value ?? '',
-                        unit: ratio.unit,
-                        formulaVersion,
-                        reason: ratio.reason ?? '',
-                      },
-                    })
-                  }
-                />
-              )}
+              <FinancialMetricsGrid
+                metrics={ratioMetrics}
+                title={`CHỈ SỐ TÀI CHÍNH (${(ratiosQuery.data?.formula_version ?? 'v1').toUpperCase()})`}
+                asOf={ratiosQuery.data?.as_of}
+                dataStatus={ratiosQuery.data?.data_status}
+                isLoading={ratiosQuery.isLoading}
+                error={
+                  ratiosQuery.isError
+                    ? formatErrorText(ratiosQuery.error)
+                    : null
+                }
+                onRetry={() => ratiosQuery.refetch()}
+                onPressMetric={(metric) =>
+                  router.push({
+                    pathname: '/modals/ratio-info',
+                    params: {
+                      code: metric.code,
+                      value: metric.value !== null ? String(metric.value) : '',
+                      unit: metric.unit ?? '',
+                      formulaVersion: ratiosQuery.data?.formula_version ?? 'v1',
+                      reason: metric.reason ?? '',
+                    },
+                  })
+                }
+              />
 
-              {fundamentalsQuery.isLoading ? (
-                <CardSkeleton height={150} />
-              ) : fundamentalsQuery.isError ? (
-                <ErrorBanner
-                  error={fundamentalsQuery.error}
-                  onRetry={() => fundamentalsQuery.refetch()}
-                />
-              ) : (
-                <FundamentalsCard
-                  facts={fundamentalsQuery.data?.data ?? []}
-                  periodType={periodType}
-                  onChangePeriodType={setPeriodType}
-                />
-              )}
+              <FundamentalsSummaryCard
+                periods={fundamentalPeriods}
+                periodType={periodType === 'annual' ? 'annual' : 'quarter'}
+                onChangePeriodType={setPeriodType}
+                isLoading={fundamentalsQuery.isLoading}
+                error={
+                  fundamentalsQuery.isError
+                    ? formatErrorText(fundamentalsQuery.error)
+                    : null
+                }
+                onRetry={() => fundamentalsQuery.refetch()}
+              />
             </View>
           ) : null}
 
@@ -572,22 +788,35 @@ export default function InstrumentDetailScreen() {
           {activeTab === 'actions' ? (
             <View style={styles.tabContent}>
               {actionsQuery.isLoading ? (
-                <CardSkeleton height={120} />
+                <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={1} />
               ) : actionsQuery.isError ? (
-                <ErrorBanner
-                  error={actionsQuery.error}
-                  onRetry={() => actionsQuery.refetch()}
+                <StateEmptyError
+                  mode="error"
+                  description={formatErrorText(actionsQuery.error)}
+                  onAction={() => actionsQuery.refetch()}
                 />
               ) : (actionsQuery.data?.data ?? []).length === 0 ? (
-                <EmptyState
+                <StateEmptyError
+                  mode="empty"
                   title="Chưa có sự kiện doanh nghiệp"
                   description={`Không tìm thấy lịch cổ tức hoặc chia tách cho ${ticker}.`}
                 />
               ) : (
                 (actionsQuery.data?.data ?? []).map((action) => (
-                  <CorporateActionRow
+                  <CorporateActionCard
                     key={action.action_id}
-                    action={action}
+                    item={{
+                      symbol: action.symbol,
+                      actionId: action.action_id,
+                      actionType: action.action_type,
+                      cashAmount: action.cash_amount,
+                      currency: action.currency,
+                      splitNumerator: action.split_numerator,
+                      splitDenominator: action.split_denominator,
+                      exDate: action.ex_date,
+                      recordDate: action.record_date,
+                      payableDate: action.payable_date,
+                    }}
                   />
                 ))
               )}
@@ -635,6 +864,9 @@ const styles = StyleSheet.create({
   },
   quoteHeaderCard: {
     gap: spacing.sm + 2,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md + 2,
   },
   companyName: {
     fontSize: typography.sizes.sm,
@@ -714,6 +946,9 @@ const styles = StyleSheet.create({
   },
   profileCard: {
     gap: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md + 2,
   },
   cardTitleRow: {
     flexDirection: 'row',

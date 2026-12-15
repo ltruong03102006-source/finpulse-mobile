@@ -16,19 +16,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CorporateActionRow } from '@/components/financials';
-import {
-  Badge,
-  Card,
-  CardSkeleton,
-  EmptyState,
-  ErrorBanner,
-} from '@/components/ui';
+import { CorporateActionCard, StateEmptyError } from '@/components';
+import { Badge, BadgeText } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { ApiHttpError, type CorporateActionType } from '@/types';
+import { mapApiErrorToMessage } from '@/utils/formatters';
 import { useCorporateActionsQuery, useSystemStatusQuery } from '@/hooks';
 import { useScenarioStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import type { CorporateActionType } from '@/types';
 
 type ActionFilter = 'ALL' | CorporateActionType;
 
@@ -76,7 +72,15 @@ export default function EventsTabScreen() {
         </Text>
 
         {/* System Health & Settings */}
-        <Card style={styles.card}>
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <View style={styles.rowBetween}>
             <View style={styles.rowGap}>
               <Activity size={16} color={palette.accent.brand} />
@@ -87,31 +91,49 @@ export default function EventsTabScreen() {
 
             <View style={styles.badgeRow}>
               <Badge
-                label={
-                  systemQuery.isError
-                    ? 'GIÁN ĐOẠN'
-                    : `Hệ thống: ${systemQuery.data?.health.status === 'ok' ? 'Ổn định' : (systemQuery.data?.health.status ?? '...')}`
-                }
-                color={
-                  systemQuery.isError ? palette.stock.down : palette.stock.up
-                }
-                backgroundColor={
-                  systemQuery.isError ? palette.stock.downBg : palette.stock.upBg
-                }
-                size="sm"
-              />
-              <Badge
-                label={`Dữ liệu: ${systemQuery.data?.readiness.status === 'ready' ? 'Sẵn sàng' : systemQuery.data?.readiness.status === 'degraded' ? 'Gián đoạn' : (systemQuery.data?.readiness.status ?? '...')}`}
-                color={
-                  systemQuery.isError ? palette.stock.down : palette.accent.brand
-                }
-                backgroundColor={
-                  systemQuery.isError
+                style={{
+                  backgroundColor: systemQuery.isError
                     ? palette.stock.downBg
-                    : palette.accent.brandSoft
-                }
-                size="sm"
-              />
+                    : palette.stock.upBg,
+                  borderRadius: radius.sm,
+                }}
+              >
+                <BadgeText
+                  style={{
+                    color: systemQuery.isError
+                      ? palette.stock.down
+                      : palette.stock.up,
+                    fontSize: 11,
+                    fontWeight: '700',
+                    textTransform: 'none',
+                  }}
+                >
+                  {systemQuery.isError
+                    ? 'GIÁN ĐOẠN'
+                    : `Hệ thống: ${systemQuery.data?.health.status === 'ok' ? 'Ổn định' : (systemQuery.data?.health.status ?? '...')}`}
+                </BadgeText>
+              </Badge>
+              <Badge
+                style={{
+                  backgroundColor: systemQuery.isError
+                    ? palette.stock.downBg
+                    : palette.accent.brandSoft,
+                  borderRadius: radius.sm,
+                }}
+              >
+                <BadgeText
+                  style={{
+                    color: systemQuery.isError
+                      ? palette.stock.down
+                      : palette.accent.brand,
+                    fontSize: 11,
+                    fontWeight: '700',
+                    textTransform: 'none',
+                  }}
+                >
+                  {`Dữ liệu: ${systemQuery.data?.readiness.status === 'ready' ? 'Sẵn sàng' : systemQuery.data?.readiness.status === 'degraded' ? 'Gián đoạn' : (systemQuery.data?.readiness.status ?? '...')}`}
+                </BadgeText>
+              </Badge>
             </View>
           </View>
 
@@ -212,17 +234,22 @@ export default function EventsTabScreen() {
 
         {/* Corporate Actions List */}
         {actionsQuery.isLoading ? (
-          <View style={styles.list}>
-            <CardSkeleton height={120} />
-            <CardSkeleton height={120} />
-          </View>
+          <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={2} />
         ) : actionsQuery.isError ? (
-          <ErrorBanner
-            error={actionsQuery.error}
-            onRetry={() => actionsQuery.refetch()}
+          <StateEmptyError
+            mode="error"
+            description={
+              actionsQuery.error instanceof ApiHttpError
+                ? mapApiErrorToMessage(actionsQuery.error.code)
+                : actionsQuery.error instanceof Error
+                  ? actionsQuery.error.message
+                  : 'Đã xảy ra lỗi kết nối.'
+            }
+            onAction={() => actionsQuery.refetch()}
           />
         ) : filteredActions.length === 0 ? (
-          <EmptyState
+          <StateEmptyError
+            mode="empty"
             title="Không có sự kiện trong khoảng ngày"
             description="Chưa có lịch cổ tức hoặc chia tách cổ phiếu phù hợp bộ lọc."
             icon={<CalendarClock size={22} color={palette.accent.brand} />}
@@ -230,9 +257,20 @@ export default function EventsTabScreen() {
         ) : (
           <View style={styles.list}>
             {filteredActions.map((action) => (
-              <CorporateActionRow
+              <CorporateActionCard
                 key={action.action_id}
-                action={action}
+                item={{
+                  symbol: action.symbol,
+                  actionId: action.action_id,
+                  actionType: action.action_type,
+                  cashAmount: action.cash_amount,
+                  currency: action.currency,
+                  splitNumerator: action.split_numerator,
+                  splitDenominator: action.split_denominator,
+                  exDate: action.ex_date,
+                  recordDate: action.record_date,
+                  payableDate: action.payable_date,
+                }}
                 onPressSymbol={(symbol) =>
                   router.push({
                     pathname: '/instrument/[symbol]',
@@ -263,6 +301,9 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md + 2,
   },
   rowBetween: {
     flexDirection: 'row',

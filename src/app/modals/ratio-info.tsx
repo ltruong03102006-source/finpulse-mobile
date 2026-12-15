@@ -4,7 +4,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Badge, Card } from '@/components/ui';
+import { Badge, BadgeText } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import { spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 
@@ -54,7 +55,15 @@ export default function RatioInfoModalScreen() {
       </View>
 
       <View style={styles.content}>
-        <Card style={styles.card}>
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <Text style={[styles.label, { color: palette.text.muted }]}>
             MÃ CHỈ SỐ
           </Text>
@@ -68,23 +77,47 @@ export default function RatioInfoModalScreen() {
 
           <View style={styles.badgeRow}>
             <Badge
-              label={`Công thức ${params.formulaVersion ?? 'v1'}`}
-              color={palette.accent.brand}
-              backgroundColor={palette.accent.brandSoft}
-              size="md"
-            />
+              style={{
+                backgroundColor: palette.accent.brandSoft,
+                borderRadius: 9999,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+              }}
+            >
+              <BadgeText
+                style={{
+                  color: palette.accent.brand,
+                  fontSize: 11,
+                  fontWeight: '700',
+                  textTransform: 'none',
+                }}
+              >
+                {`Công thức ${params.formulaVersion ?? 'v1'}`}
+              </BadgeText>
+            </Badge>
             <Badge
-              label={
-                params.value
+              style={{
+                backgroundColor: hasReason
+                  ? palette.stock.refBg
+                  : palette.stock.upBg,
+                borderRadius: 9999,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+              }}
+            >
+              <BadgeText
+                style={{
+                  color: hasReason ? palette.stock.ref : palette.stock.up,
+                  fontSize: 11,
+                  fontWeight: '700',
+                  textTransform: 'none',
+                }}
+              >
+                {params.value
                   ? `Giá trị: ${params.value}${params.unit ?? ''}`
-                  : 'Chưa có dữ liệu'
-              }
-              color={hasReason ? palette.stock.ref : palette.stock.up}
-              backgroundColor={
-                hasReason ? palette.stock.refBg : palette.stock.upBg
-              }
-              size="md"
-            />
+                  : 'Chưa có dữ liệu'}
+              </BadgeText>
+            </Badge>
           </View>
 
           <Text style={[styles.label, { color: palette.text.muted }]}>
@@ -121,7 +154,12 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: typography.sizes.lg, fontWeight: '800' },
   content: { padding: spacing.lg },
-  card: { gap: spacing.sm },
+  card: {
+    gap: spacing.sm,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: spacing.md + 2,
+  },
   label: { fontSize: typography.sizes.xs, fontWeight: '700', marginTop: 4 },
   value: { fontSize: typography.sizes.xl, fontWeight: '800' },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },

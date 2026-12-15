@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Card } from '@/components/ui';
+import { Card } from '@/components/ui/card';
 import { useFilterStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
@@ -60,7 +60,15 @@ export default function FilterModalScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.section}>
+        <Card
+          style={[
+            styles.section,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
             SÀN GIAO DỊCH
           </Text>
@@ -100,7 +108,15 @@ export default function FilterModalScreen() {
           </View>
         </Card>
 
-        <Card style={styles.section}>
+        <Card
+          style={[
+            styles.section,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
             NHÓM NGÀNH (SECTOR)
           </Text>
@@ -174,7 +190,15 @@ export default function FilterModalScreen() {
           </Pressable>
         </Card>
 
-        <Card style={styles.section}>
+        <Card
+          style={[
+            styles.section,
+            {
+              backgroundColor: palette.bg.surface,
+              borderColor: palette.border.subtle,
+            },
+          ]}
+        >
           <Text style={[styles.sectionLabel, { color: palette.text.secondary }]}>
             SẮP XẾP THEO
           </Text>
@@ -265,7 +289,12 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: typography.sizes.lg, fontWeight: '800' },
   content: { padding: spacing.lg, gap: spacing.md },
-  section: { gap: spacing.sm },
+  section: {
+    gap: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md + 2,
+  },
   sectionLabel: {
     fontSize: typography.sizes.xs,
     fontWeight: '700',

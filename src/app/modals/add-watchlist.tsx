@@ -6,12 +6,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  Card,
-  EmptyState,
-  ExchangeBadge,
+  ExchangeTag,
   SearchInput,
-  TickerAvatar,
-} from '@/components/ui';
+  StateEmptyError,
+  SymbolAvatar,
+} from '@/components';
+import { Card } from '@/components/ui/card';
 import { useDebounce, useInstrumentsQuery } from '@/hooks';
 import { vpbankWsService } from '@/services/vpbankWsService';
 import { useWatchlistStore } from '@/store';
@@ -132,9 +132,9 @@ export default function AddWatchlistModalScreen() {
                 },
               ]}
             >
-              <TickerAvatar
+              <SymbolAvatar
                 symbol={item.symbol}
-                exchangeCode={item.exchange_code}
+                exchange={item.exchange_code}
                 size={36}
               />
               <View style={styles.itemInfo}>
@@ -144,7 +144,7 @@ export default function AddWatchlistModalScreen() {
                   >
                     {extractTicker(item.symbol)}
                   </Text>
-                  <ExchangeBadge exchange={item.exchange_code} />
+                  <ExchangeTag exchange={item.exchange_code} />
                 </View>
                 <Text
                   style={[styles.company, { color: palette.text.secondary }]}
@@ -155,7 +155,6 @@ export default function AddWatchlistModalScreen() {
               </View>
 
               <Card
-                noPadding
                 style={[
                   styles.statusBtn,
                   {
@@ -165,6 +164,7 @@ export default function AddWatchlistModalScreen() {
                     borderColor: added
                       ? palette.stock.up
                       : palette.accent.brand,
+                    padding: 0,
                   },
                 ]}
               >
@@ -179,7 +179,8 @@ export default function AddWatchlistModalScreen() {
         }}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <EmptyState
+            <StateEmptyError
+              mode="empty"
               title="Không thấy mã trong danh mục"
               description={
                 customTicker.length >= 2

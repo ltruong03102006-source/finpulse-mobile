@@ -1,10 +1,8 @@
-import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { Plus, RefreshCw, Star, WifiOff, Zap } from 'lucide-react-native';
+import { Plus, RefreshCw, Star, Trash2, WifiOff, Zap } from 'lucide-react-native';
 import React, { useMemo } from 'react';
 import {
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -12,14 +10,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  MARKET_ROW_HEIGHT,
-  MarketTickerRow,
-} from '@/components/market';
-import {
-  EmptyState,
-  ErrorBanner,
-  MarketRowSkeleton,
-} from '@/components/ui';
+  StateEmptyError,
+  SwipeableRow,
+  TICKER_ROW_HEIGHT,
+  TickerRow,
+  VirtualizedPriceList,
+  type TickerRowData,
+} from '@/components';
 import {
   useInstrumentsQuery,
   useQuotesSnapshotQuery,
@@ -33,26 +30,69 @@ import {
 } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import type { InstrumentProfile } from '@/types';
+import { ApiHttpError, type InstrumentProfile } from '@/types';
+import { extractTicker, mapApiErrorToMessage } from '@/utils/formatters';
+import { computeQuoteMetrics, computeSimulatedBands } from '@/utils/stockMath';
 
 const WatchlistConnectedRow = React.memo(function WatchlistConnectedRow({
   profile,
+  enableSimulatedBands,
   onToggleWatchlist,
   onPress,
 }: {
   profile: InstrumentProfile;
+  enableSimulatedBands: boolean;
   onToggleWatchlist: (symbol: string) => void;
   onPress: (symbol: string) => void;
 }) {
   const quote = useLiveQuoteStore((s) => s.quotesBySymbol[profile.symbol]);
+  const item = useMemo<TickerRowData>(() => {
+    const metrics = computeQuoteMetrics(quote);
+    const refPrice = quote?.refPrice ?? quote?.open ?? null;
+    let ceilPrice = quote?.ceilingPrice ?? null;
+    let floorPrice = quote?.floorPrice ?? null;
+    if ((!ceilPrice || !floorPrice) && enableSimulatedBands && refPrice) {
+      const sim = computeSimulatedBands(refPrice, profile.exchange_code);
+      if (sim) {
+        ceilPrice = ceilPrice ?? sim.ceiling;
+        floorPrice = floorPrice ?? sim.floor;
+      }
+    }
+    return {
+      symbol: profile.symbol,
+      ticker: extractTicker(profile.symbol),
+      exchange: profile.exchange_code,
+      companyName: profile.company_name,
+      sector: profile.sector,
+      price: metrics.close,
+      refPrice,
+      ceilPrice,
+      floorPrice,
+      change: metrics.change,
+      changePercent: metrics.changePercent,
+      volume: quote?.volume ?? null,
+      isWatched: true,
+    };
+  }, [profile, quote, enableSimulatedBands]);
+
   return (
-    <MarketTickerRow
-      profile={profile}
-      quote={quote}
-      isWatched
-      onToggleWatchlist={onToggleWatchlist}
-      onPress={onPress}
-    />
+    <SwipeableRow
+      rightActions={[
+        {
+          key: 'remove',
+          label: 'Bỏ lưu',
+          tone: 'danger',
+          icon: <Trash2 size={16} color="#FFFFFF" />,
+          onPress: () => onToggleWatchlist(profile.symbol),
+        },
+      ]}
+    >
+      <TickerRow
+        item={item}
+        onToggleWatchlist={onToggleWatchlist}
+        onPress={onPress}
+      />
+    </SwipeableRow>
   );
 });
 
@@ -64,6 +104,7 @@ export default function WatchlistTabScreen() {
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
 
   const lastError = useLiveQuoteStore((s) => s.lastError);
+  const enableSimulatedBands = useScenarioStore((s) => s.enableSimulatedBands);
   const mockLiveTickerEnabled = useScenarioStore(
     (s) => s.mockLiveTickerEnabled
   );
@@ -219,7 +260,8 @@ export default function WatchlistTabScreen() {
 
       {watchedSymbols.length === 0 ? (
         <View style={styles.padded}>
-          <EmptyState
+          <StateEmptyError
+            mode="empty"
             title="Chưa có mã trong Watchlist"
             description="Chạm biểu tượng ngôi sao ở bảng thị trường để thêm mã cần theo dõi."
             actionLabel="Khám phá thị trường"
@@ -229,31 +271,38 @@ export default function WatchlistTabScreen() {
         </View>
       ) : quotesQuery.isLoading && watchedProfiles.length === 0 ? (
         <View style={styles.skeletonWrap}>
-          {Array.from({ length: 4 }).map((_, idx) => (
-            <MarketRowSkeleton key={idx} />
-          ))}
+          <StateEmptyError
+            mode="loading"
+            skeletonVariant="row"
+            skeletonCount={4}
+          />
         </View>
       ) : quotesQuery.isError ? (
         <View style={styles.padded}>
-          <ErrorBanner
-            error={quotesQuery.error}
-            onRetry={() => quotesQuery.refetch()}
+          <StateEmptyError
+            mode="error"
+            description={
+              quotesQuery.error instanceof ApiHttpError
+                ? mapApiErrorToMessage(quotesQuery.error.code)
+                : quotesQuery.error instanceof Error
+                  ? quotesQuery.error.message
+                  : 'Đã xảy ra lỗi kết nối.'
+            }
+            onAction={() => quotesQuery.refetch()}
           />
         </View>
       ) : (
-        <FlashList
+        <VirtualizedPriceList
           data={watchedProfiles}
           keyExtractor={(item) => item.symbol}
-          refreshControl={
-            <RefreshControl
-              refreshing={quotesQuery.isRefetching}
-              onRefresh={handleRefresh}
-              tintColor={palette.accent.brand}
-            />
-          }
+          isRefreshing={quotesQuery.isRefetching}
+          onRefresh={handleRefresh}
+          emptyTitle="Chưa có dữ liệu quote"
+          emptyDescription="Hiện chưa có dữ liệu giá cho các mã đang theo dõi."
           renderItem={({ item }) => (
             <WatchlistConnectedRow
               profile={item}
+              enableSimulatedBands={enableSimulatedBands}
               onToggleWatchlist={toggleWatchlist}
               onPress={(symbol) =>
                 router.push({
@@ -263,14 +312,6 @@ export default function WatchlistTabScreen() {
               }
             />
           )}
-          ListEmptyComponent={
-            <View style={styles.padded}>
-              <EmptyState
-                title="Chưa có dữ liệu quote"
-                description="Hiện chưa có dữ liệu giá cho các mã đang theo dõi."
-              />
-            </View>
-          }
         />
       )}
     </SafeAreaView>

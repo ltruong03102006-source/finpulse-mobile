@@ -1,11 +1,9 @@
-import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { SunMoon } from 'lucide-react-native';
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -13,17 +11,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  ExchangeFilterChips,
-  MARKET_ROW_HEIGHT,
-  MarketTickerRow,
-  TopMoversStrip,
-} from '@/components/market';
-import {
-  EmptyState,
-  ErrorBanner,
-  MarketRowSkeleton,
+  FilterChipBar,
   SearchInput,
-} from '@/components/ui';
+  StateEmptyError,
+  TICKER_ROW_HEIGHT,
+  TickerRow,
+  TopMoversCard,
+  VirtualizedPriceList,
+  type TickerRowData,
+  type TopMoverItem,
+} from '@/components';
 import {
   useDebounce,
   useInstrumentsQuery,
@@ -38,25 +35,73 @@ import {
 } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
-import type { InstrumentProfile } from '@/types';
+import type { InstrumentProfile, LiveQuote } from '@/types';
+import { extractTicker, mapApiErrorToMessage } from '@/utils/formatters';
+import { computeQuoteMetrics, computeSimulatedBands } from '@/utils/stockMath';
+import { ApiHttpError } from '@/types';
+
+const EXCHANGE_OPTIONS = [
+  { label: 'Tất cả', value: 'ALL' },
+  { label: 'HOSE', value: 'HOSE' },
+  { label: 'HNX', value: 'HNX' },
+  { label: 'UPCOM', value: 'UPCOM' },
+];
+
+function buildTickerRowData(
+  profile: InstrumentProfile,
+  quote: LiveQuote | undefined,
+  isWatched: boolean,
+  enableSimulatedBands: boolean
+): TickerRowData {
+  const metrics = computeQuoteMetrics(quote);
+  const refPrice = quote?.refPrice ?? quote?.open ?? null;
+  let ceilPrice = quote?.ceilingPrice ?? null;
+  let floorPrice = quote?.floorPrice ?? null;
+  if ((!ceilPrice || !floorPrice) && enableSimulatedBands && refPrice) {
+    const sim = computeSimulatedBands(refPrice, profile.exchange_code);
+    if (sim) {
+      ceilPrice = ceilPrice ?? sim.ceiling;
+      floorPrice = floorPrice ?? sim.floor;
+    }
+  }
+  return {
+    symbol: profile.symbol,
+    ticker: extractTicker(profile.symbol),
+    exchange: profile.exchange_code,
+    companyName: profile.company_name,
+    sector: profile.sector,
+    price: metrics.close,
+    refPrice,
+    ceilPrice,
+    floorPrice,
+    change: metrics.change,
+    changePercent: metrics.changePercent,
+    volume: quote?.volume ?? null,
+    isWatched,
+  };
+}
 
 const ConnectedMarketRow = React.memo(function ConnectedMarketRow({
   profile,
   isWatched,
+  enableSimulatedBands,
   onToggleWatchlist,
   onPress,
 }: {
   profile: InstrumentProfile;
   isWatched: boolean;
+  enableSimulatedBands: boolean;
   onToggleWatchlist: (symbol: string) => void;
   onPress: (symbol: string) => void;
 }) {
   const quote = useLiveQuoteStore((s) => s.quotesBySymbol[profile.symbol]);
+  const item = useMemo(
+    () => buildTickerRowData(profile, quote, isWatched, enableSimulatedBands),
+    [profile, quote, isWatched, enableSimulatedBands]
+  );
   return (
-    <MarketTickerRow
-      profile={profile}
-      quote={quote}
-      isWatched={isWatched}
+    <TickerRow
+      item={item}
       onToggleWatchlist={onToggleWatchlist}
       onPress={onPress}
     />
@@ -79,6 +124,8 @@ export default function MarketTabScreen() {
   const resetFilters = useFilterStore((s) => s.resetFilters);
 
   const scenario = useScenarioStore((s) => s.scenario);
+  const enableSimulatedBands = useScenarioStore((s) => s.enableSimulatedBands);
+  const quotesBySymbol = useLiveQuoteStore((s) => s.quotesBySymbol);
   const restMode = useLiveQuoteStore((s) => s.restMode);
   const restNotice = useLiveQuoteStore((s) => s.restNotice);
   const watchlistSymbols = useWatchlistStore((s) => s.symbols);
@@ -104,6 +151,40 @@ export default function MarketTabScreen() {
     () => instruments.slice(0, 50).map((item) => item.symbol),
     [instruments]
   );
+
+  const moverItems = useMemo<TopMoverItem[]>(() => {
+    return instruments
+      .map((profile): TopMoverItem | null => {
+        const quote = quotesBySymbol[profile.symbol];
+        if (!quote) {
+          return null;
+        }
+        const metrics = computeQuoteMetrics(quote);
+        const refPrice = quote.refPrice ?? quote.open ?? null;
+        let ceilPrice = quote.ceilingPrice ?? null;
+        let floorPrice = quote.floorPrice ?? null;
+        if ((!ceilPrice || !floorPrice) && enableSimulatedBands && refPrice) {
+          const sim = computeSimulatedBands(refPrice, profile.exchange_code);
+          if (sim) {
+            ceilPrice = ceilPrice ?? sim.ceiling;
+            floorPrice = floorPrice ?? sim.floor;
+          }
+        }
+        return {
+          symbol: profile.symbol,
+          ticker: extractTicker(profile.symbol),
+          exchange: profile.exchange_code,
+          companyName: profile.company_name,
+          price: metrics.close ?? quote.close,
+          refPrice,
+          ceilPrice,
+          floorPrice,
+          changePercent: metrics.changePercent,
+          volume: quote.volume,
+        };
+      })
+      .filter((x): x is TopMoverItem => x !== null);
+  }, [instruments, quotesBySymbol, enableSimulatedBands]);
 
   const quotesQuery = useQuotesSnapshotQuery(loadedSymbols, '1d');
   useSyncStreamSymbols(loadedSymbols);
@@ -160,12 +241,16 @@ export default function MarketTabScreen() {
 
         <SearchInput value={searchQuery} onChangeText={setSearchQuery} />
 
-        <ExchangeFilterChips
-          selectedExchange={exchange}
-          onSelectExchange={setExchange}
-          hasQuoteOnly={hasQuoteOnly}
-          onToggleHasQuoteOnly={() => setHasQuoteOnly(!hasQuoteOnly)}
-          onOpenFilterModal={() => router.push('/modals/filter')}
+        <FilterChipBar
+          options={EXCHANGE_OPTIONS}
+          selectedValues={exchange}
+          onSelect={(val) => setExchange(val as typeof exchange)}
+          toggleChip={{
+            label: 'Có giá',
+            active: hasQuoteOnly,
+            onPress: () => setHasQuoteOnly(!hasQuoteOnly),
+          }}
+          onOpenAdvancedFilter={() => router.push('/modals/filter')}
         />
 
         {restMode === 'FALLBACK_MOCK' && restNotice ? (
@@ -207,33 +292,42 @@ export default function MarketTabScreen() {
 
       {isInitialLoading ? (
         <View style={styles.skeletonWrap}>
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <MarketRowSkeleton key={idx} />
-          ))}
+          <StateEmptyError
+            mode="loading"
+            skeletonVariant="row"
+            skeletonCount={6}
+          />
         </View>
       ) : isError ? (
         <View style={styles.paddedBlock}>
-          <ErrorBanner
-            error={instrumentsQuery.error}
-            onRetry={() => instrumentsQuery.refetch()}
+          <StateEmptyError
+            mode="error"
+            description={
+              instrumentsQuery.error instanceof ApiHttpError
+                ? mapApiErrorToMessage(instrumentsQuery.error.code)
+                : instrumentsQuery.error instanceof Error
+                  ? instrumentsQuery.error.message
+                  : 'Đã xảy ra lỗi kết nối.'
+            }
+            onAction={() => instrumentsQuery.refetch()}
           />
         </View>
       ) : (
-        <FlashList
+        <VirtualizedPriceList
           data={instruments}
           keyExtractor={(item) => item.symbol}
-          refreshControl={
-            <RefreshControl
-              refreshing={instrumentsQuery.isRefetching}
-              onRefresh={handleRefresh}
-              tintColor={palette.accent.brand}
-            />
-          }
+          isRefreshing={instrumentsQuery.isRefetching}
+          onRefresh={handleRefresh}
+          emptyTitle="Không có mã chứng khoán phù hợp"
+          emptyDescription="Thử xóa bộ lọc hoặc đổi từ khóa tìm kiếm."
+          emptyActionLabel="Xóa bộ lọc"
+          onEmptyAction={resetFilters}
           ListHeaderComponent={
             instruments.length > 0 ? (
               <View style={styles.listHeaderWrap}>
-                <TopMoversStrip
-                  profiles={instruments}
+                <TopMoversCard
+                  items={moverItems}
+                  variant="strip"
                   onSelectSymbol={handleOpenDetail}
                 />
                 <View style={styles.tableHeadingRow}>
@@ -252,26 +346,17 @@ export default function MarketTabScreen() {
                   </Text>
                 </View>
               </View>
-            ) : undefined
+            ) : null
           }
           renderItem={({ item }) => (
             <ConnectedMarketRow
               profile={item}
               isWatched={watchlistSymbols.includes(item.symbol)}
+              enableSimulatedBands={enableSimulatedBands}
               onToggleWatchlist={toggleWatchlist}
               onPress={handleOpenDetail}
             />
           )}
-          ListEmptyComponent={
-            <View style={styles.paddedBlock}>
-              <EmptyState
-                title="Không có mã chứng khoán phù hợp"
-                description="Thử xóa bộ lọc hoặc đổi từ khóa tìm kiếm."
-                actionLabel="Xóa bộ lọc"
-                onAction={resetFilters}
-              />
-            </View>
-          }
           onEndReached={() => {
             if (
               instrumentsQuery.hasNextPage &&
@@ -306,7 +391,7 @@ export default function MarketTabScreen() {
                   Tải thêm mã chứng khoán
                 </Text>
               </Pressable>
-            ) : undefined
+            ) : null
           }
         />
       )}

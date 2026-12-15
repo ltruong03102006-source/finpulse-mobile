@@ -3,11 +3,15 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { vpbankWsService } from '@/services/vpbankWsService';
 import { useThemeStore } from '@/store/useThemeStore';
 import { getThemePalette } from '@/theme/tokens';
+
+import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
+import '@/global.css';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -45,40 +49,44 @@ export default function RootLayout() {
   };
 
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider value={navTheme}>
-          <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: palette.bg.primary },
-            }}
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="instrument/[symbol]"
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="modals/filter"
-              options={{ presentation: 'modal', headerShown: false }}
-            />
-            <Stack.Screen
-              name="modals/ratio-info"
-              options={{ presentation: 'modal', headerShown: false }}
-            />
-            <Stack.Screen
-              name="modals/scenario-switcher"
-              options={{ presentation: 'modal', headerShown: false }}
-            />
-            <Stack.Screen
-              name="modals/add-watchlist"
-              options={{ presentation: 'modal', headerShown: false }}
-            />
-          </Stack>
-        </ThemeProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <GluestackUIProvider mode={mode}>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider value={navTheme}>
+            <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: palette.bg.primary },
+              }}
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="instrument/[symbol]"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                name="modals/filter"
+                options={{ presentation: 'modal', headerShown: false }}
+              />
+              <Stack.Screen
+                name="modals/ratio-info"
+                options={{ presentation: 'modal', headerShown: false }}
+              />
+              <Stack.Screen
+                name="modals/scenario-switcher"
+                options={{ presentation: 'modal', headerShown: false }}
+              />
+              <Stack.Screen
+                name="modals/add-watchlist"
+                options={{ presentation: 'modal', headerShown: false }}
+              />
+            </Stack>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </GluestackUIProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
