@@ -350,3 +350,51 @@ export const MOCK_CONDITIONAL_ORDERS: Array<
     status: 'ACTIVE',
   },
 ];
+
+export function getMockOrderBookForSymbol(params: {
+  symbol: string;
+  exchange: ExchangeCode;
+  refPrice: number;
+  currentPrice: number;
+  levelsCount: 3 | 10;
+}): OrderBookData {
+  if (params.levelsCount === 3 && MOCK_ORDER_BOOKS_3_LEVELS[params.symbol]) {
+    return MOCK_ORDER_BOOKS_3_LEVELS[params.symbol];
+  }
+  if (params.levelsCount === 10 && MOCK_ORDER_BOOKS_10_LEVELS[params.symbol]) {
+    return MOCK_ORDER_BOOKS_10_LEVELS[params.symbol];
+  }
+  const bands = computePriceBands(params.refPrice, params.exchange);
+  const ceilPrice = bands?.ceiling ?? null;
+  const floorPrice = bands?.floor ?? null;
+  const bestAsk = stepPriceByTick(params.currentPrice, params.exchange, 1, {
+    floorPrice,
+    ceilPrice,
+  });
+  return buildOrderBook({
+    symbol: params.symbol,
+    exchange: params.exchange,
+    refPrice: params.refPrice,
+    bestBidPrice: params.currentPrice,
+    bestAskPrice: bestAsk,
+    levelsCount: params.levelsCount,
+    baseLotVolume: 12000,
+  });
+}
+
+export function getMockTimeAndSalesForSymbol(params: {
+  symbol: string;
+  exchange: ExchangeCode;
+  refPrice: number;
+  currentPrice: number;
+}): MatchedTradeTick[] {
+  if (MOCK_TIME_AND_SALES_BY_SYMBOL[params.symbol]) {
+    return MOCK_TIME_AND_SALES_BY_SYMBOL[params.symbol];
+  }
+  return buildTwentyMatchedTrades({
+    symbol: params.symbol,
+    exchange: params.exchange,
+    refPrice: params.refPrice,
+    basePrice: params.currentPrice,
+  });
+}

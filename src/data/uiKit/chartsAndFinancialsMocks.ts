@@ -366,3 +366,59 @@ export const MOCK_FUNDAMENTAL_BADGES: Record<string, ScoreHighlightChip[]> = {
     { key: 'low-beta', label: 'Phòng thủ (Beta 0.64)', tone: 'muted' },
   ],
 };
+
+export function getMockOhlcvBars(
+  symbol: string,
+  fallbackPrice = 50_000,
+  exchange: 'HOSE' | 'HNX' | 'UPCOM' = 'HOSE'
+): CandleDatum[] {
+  if (MOCK_OHLCV_60_BARS[symbol]) {
+    return MOCK_OHLCV_60_BARS[symbol];
+  }
+  return generateCandleSeries({
+    exchange,
+    startPrice: Math.max(1000, Math.round(fallbackPrice * 0.92)),
+    baseVolume: 3_500_000,
+    barsCount: 60,
+    seed: symbol.length * 3,
+  });
+}
+
+export function getMockIntradayLine(
+  symbol: string,
+  refPrice = 50_000,
+  exchange: 'HOSE' | 'HNX' | 'UPCOM' = 'HOSE',
+  currentPrice?: number
+): { refPrice: number; points: LineAreaPoint[] } {
+  if (MOCK_INTRADAY_LINE_SERIES[symbol]) {
+    return MOCK_INTRADAY_LINE_SERIES[symbol];
+  }
+  const bias =
+    currentPrice && refPrice > 0 ? (currentPrice - refPrice) / refPrice : 0.012;
+  return generateIntradayLine(refPrice, exchange, bias);
+}
+
+export function getMockFinancialBars(symbol: string) {
+  return (
+    MOCK_FINANCIAL_BAR_SERIES[symbol] ?? MOCK_FINANCIAL_BAR_SERIES['HOSE:FPT']
+  );
+}
+
+export function getMockFinancialMetrics(symbol: string): FinancialMetricItem[] {
+  return (
+    MOCK_EXTENDED_FINANCIAL_METRICS[symbol] ??
+    MOCK_EXTENDED_FINANCIAL_METRICS['HOSE:FPT']
+  );
+}
+
+export function getMockFundamentalPeriods(
+  symbol: string
+): FundamentalPeriodData[] {
+  return (
+    MOCK_FUNDAMENTAL_PERIODS[symbol] ?? MOCK_FUNDAMENTAL_PERIODS['HOSE:FPT']
+  );
+}
+
+export function getMockFundamentalBadges(symbol: string): ScoreHighlightChip[] {
+  return MOCK_FUNDAMENTAL_BADGES[symbol] ?? MOCK_FUNDAMENTAL_BADGES['HOSE:FPT'];
+}

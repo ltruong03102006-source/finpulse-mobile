@@ -477,3 +477,12 @@ export interface CashTransactionItem {
   subAccountCode?: string;
   symbol?: string;
 }
+
+export interface OrderSubmitPayload {
+  symbol: string;
+  side: OrderSide;
+  orderType: OrderType;
+  price: number;
+  quantity: number;
+  subAccountId: string;
+}

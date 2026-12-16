@@ -22,6 +22,7 @@ import {
 import type {
   ExchangeCode,
   OrderSide,
+  OrderSubmitPayload,
   OrderType,
   SessionPhase,
   SubAccountItem,
@@ -37,14 +38,7 @@ import {
 } from '../utils/vnMarketRules';
 import { PriceStepInput } from './PriceStepInput';
 
-export interface OrderSubmitPayload {
-  symbol: string;
-  side: OrderSide;
-  orderType: OrderType;
-  price: number;
-  quantity: number;
-  subAccountId: string;
-}
+export type { OrderSubmitPayload };
 
 export interface OrderTicketPanelProps {
   symbol: string;

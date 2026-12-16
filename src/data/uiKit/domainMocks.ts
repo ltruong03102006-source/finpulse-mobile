@@ -477,3 +477,22 @@ export const MOCK_SIP_PRESETS: SIPAutoInvestPayload[] = [
     autoDebitEnabled: true,
   },
 ];
+
+export const MOCK_ANNOUNCEMENT_POPUP = {
+  title: 'FinPulse UI Kit — Chế độ Mô phỏng Toàn phần',
+  badgeLabel: 'Thông báo hệ thống',
+  message:
+    'Hệ thống đang chạy 100% trên dữ liệu Mock & Live Tick 500ms nội bộ. Mọi thao tác đặt lệnh, rút/ứng tiền, eKYC và bảo mật đều được cập nhật tức thì vào Mock Store.',
+  ctaLabel: 'Đã hiểu',
+};
+
+export const MOCK_MARGIN_CONTRACT = {
+  title: 'Hợp đồng Mở Tài khoản Giao dịch Ký quỹ (Margin 06)',
+  version: 'Phiên bản 2026.12',
+  paragraphs: [
+    'ĐIỀU 1. PHẠM VI DỊCH VỤ: Bên A cung cấp cho Bên B hạn mức giao dịch ký quỹ trên tiểu khoản 06 để mua các chứng khoán thuộc danh mục được phép giao dịch ký quỹ theo quy định hiện hành.',
+    'ĐIỀU 2. TỶ LỆ KÝ QUỸ VÀ NGƯỠNG XỬ LÝ: Tỷ lệ ký quỹ ban đầu tối thiểu 50%, ngưỡng cảnh báo (Call Margin) ở mức RTT <= 90% và ngưỡng bán giải chấp (Force Sell) ở mức RTT <= 80%.',
+    'ĐIỀU 3. LÃI SUẤT VÀ PHÍ: Lãi suất vay ký quỹ được tính theo ngày trên dư nợ thực tế và tự động hạch toán cuối kỳ.',
+    'ĐIỀU 4. XÁC THỰC ĐIỆN TỬ & CHỮ KÝ SỐ: Khách hàng xác nhận đã đọc toàn bộ điều khoản, hoàn tất đối chiếu CCCD gắn chip NFC và ký tay xác thực hợp đồng điện tử.',
+  ],
+};

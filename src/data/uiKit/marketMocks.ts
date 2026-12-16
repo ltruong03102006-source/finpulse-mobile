@@ -384,8 +384,16 @@ export const MOCK_TOP_MOVERS: TopMoverItem[] = [
   },
 ];
 
+export const MOCK_VN30_SYMBOLS: string[] = [
+  'HOSE:FPT',
+  'HOSE:VNM',
+  'HOSE:HPG',
+  'HOSE:SSI',
+  'HOSE:MBB',
+];
+
 export const MOCK_GLOBAL_SEARCH_RESULTS: GlobalSearchResultItem[] = [
-  ...MOCK_TICKER_ROWS.slice(0, 6).map((item) => ({
+  ...MOCK_TICKER_ROWS.map((item) => ({
     id: item.symbol,
     type: 'SYMBOL' as const,
     title: item.ticker,
