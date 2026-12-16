@@ -37,6 +37,10 @@ export type ChartDateRangePreset =
 export interface CustomDateRange {
   fromDate: string; // YYYY-MM-DD
   toDate: string;   // YYYY-MM-DD
+  fromTime?: string; // HH:mm (e.g. '09:00')
+  toTime?: string;   // HH:mm (e.g. '15:00')
+  fromDateTime?: string; // ISO string YYYY-MM-DDTHH:mm:00+07:00
+  toDateTime?: string;   // ISO string YYYY-MM-DDTHH:mm:59+07:00
 }
 
 export interface ChartDrawingAnchor {
@@ -246,6 +250,10 @@ export type ChartBridgeInboundCommand =
         to?: number;
         fromDate?: string;
         toDate?: string;
+        fromTime?: string;
+        toTime?: string;
+        fromDateTime?: string;
+        toDateTime?: string;
         fitContent?: boolean;
       };
     }
