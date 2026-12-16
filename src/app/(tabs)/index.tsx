@@ -46,7 +46,6 @@ import {
   useMarketColors,
   useSemanticTokens,
 } from '@/components';
-import { Badge, BadgeText } from '@/components/ui/badge';
 import { HStack } from '@/components/ui/hstack';
 import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
@@ -472,18 +471,22 @@ export default function MarketTabScreen() {
               ]}
               accessibilityLabel="Mở thông báo"
             >
-              <Bell size={17} color={tokens.textPrimary} />
+              <Bell size={18} color={tokens.textPrimary} />
               {unreadCount > 0 ? (
-                <Badge
+                <View
+                  pointerEvents="none"
                   style={[
                     styles.notiBadge,
-                    { backgroundColor: marketColors.down },
+                    {
+                      backgroundColor: marketColors.down,
+                      borderColor: tokens.bgSurface,
+                    },
                   ]}
                 >
-                  <BadgeText style={styles.notiBadgeText}>
+                  <Text style={styles.notiBadgeText} maxFontSizeMultiplier={1.1}>
                     {unreadCount > 9 ? '9+' : String(unreadCount)}
-                  </BadgeText>
-                </Badge>
+                  </Text>
+                </View>
               ) : null}
             </Pressable>
 
@@ -605,19 +608,23 @@ const styles = StyleSheet.create({
   },
   notiBadge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    minWidth: 16,
-    height: 16,
+    top: -3,
+    right: -3,
+    minWidth: 17,
+    height: 17,
     borderRadius: 999,
-    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    paddingHorizontal: 3.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   notiBadgeText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 9.5,
+    lineHeight: 11,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
   },
   modeBadgeBtn: {
     borderWidth: 1,
