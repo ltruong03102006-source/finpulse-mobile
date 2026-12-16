@@ -154,6 +154,7 @@ export interface TopMoverItem {
   changePercent?: string | number | null;
   volume?: string | number | null;
   foreignNetVolume?: string | number | null;
+  sparklinePoints?: number[];
 }
 
 export interface FinancialMetricItem {
