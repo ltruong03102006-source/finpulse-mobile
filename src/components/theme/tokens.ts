@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, type ViewStyle } from 'react-native';
 
 export type UiThemeMode = 'light' | 'dark';
 
@@ -122,4 +122,33 @@ export function getSemanticTokens(mode: UiThemeMode): SemanticPalette {
 export function useSemanticTokens(): SemanticPalette {
   const mode = useUiThemeMode();
   return getSemanticTokens(mode);
+}
+
+/**
+ * Unified Soft Card styling shared across Portfolio & Cash sections:
+ * Light mode uses white surface + subtle shadow; Dark mode uses bgElevated + subtle border.
+ */
+export function getSoftCardStyle(tokens: SemanticPalette): ViewStyle {
+  if (tokens.mode === 'light') {
+    return {
+      backgroundColor: tokens.bgSurface,
+      borderColor: tokens.borderSubtle,
+      borderWidth: 1,
+      borderRadius: 20,
+      padding: spacing.lg,
+      shadowColor: '#000000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 8,
+      elevation: 1,
+    };
+  }
+  return {
+    backgroundColor: tokens.bgElevated,
+    borderColor: tokens.borderStrong,
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: spacing.lg,
+    ...elevation.none,
+  };
 }

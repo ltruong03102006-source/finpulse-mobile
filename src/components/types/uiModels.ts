@@ -422,6 +422,19 @@ export interface DateTimeRangePreset {
   resolveRange: (now: Date) => DateTimeRangeValue;
 }
 
+export type NavTimeframeKey = '1T' | '3T' | '6T' | '1N';
+
+export interface MonthlyPnlItem {
+  month: string;
+  pnl: number;
+}
+
+export interface MonthlyCashFlowItem {
+  month: string;
+  deposit: number;
+  withdraw: number;
+}
+
 export interface SupportChatAttachment {
   type: 'ORDER' | 'IMAGE';
   title: string;

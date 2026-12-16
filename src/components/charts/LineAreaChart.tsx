@@ -36,7 +36,34 @@ export interface LineAreaChartProps {
   toneOverride?: PriceTone;
   formatValue?: (value: number) => string;
   showHeader?: boolean;
+  smooth?: boolean;
   onSelectPoint?: (point: LineAreaPoint, index: number) => void;
+}
+
+function buildSmoothCubicPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) {
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  }
+  if (pts.length === 2) {
+    const mx = (pts[0].x + pts[1].x) / 2;
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} C ${mx.toFixed(1)} ${pts[0].y.toFixed(1)}, ${mx.toFixed(1)} ${pts[1].y.toFixed(1)}, ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+  }
+
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  const tension = 6;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / tension;
+    const cp1y = p1.y + (p2.y - p0.y) / tension;
+    const cp2x = p2.x - (p3.x - p1.x) / tension;
+    const cp2y = p2.y - (p3.y - p1.y) / tension;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
 }
 
 /**
@@ -50,6 +77,7 @@ export function LineAreaChart({
   toneOverride,
   formatValue,
   showHeader = true,
+  smooth = false,
   onSelectPoint,
 }: LineAreaChartProps) {
   const tokens = useSemanticTokens();
@@ -131,9 +159,11 @@ export function LineAreaChart({
     y: yFor(pt.value),
   }));
 
-  const linePath = pointsXY
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(' ');
+  const linePath = smooth
+    ? buildSmoothCubicPath(pointsXY)
+    : pointsXY
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ');
 
   const areaPath =
     pointsXY.length > 1
@@ -201,8 +231,8 @@ export function LineAreaChart({
         <Svg width={width} height={svgHeight}>
           <Defs>
             <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor={strokeColor} stopOpacity={0.3} />
-              <Stop offset="100%" stopColor={strokeColor} stopOpacity={0.02} />
+              <Stop offset="0%" stopColor={strokeColor} stopOpacity={0.28} />
+              <Stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
             </LinearGradient>
           </Defs>
 

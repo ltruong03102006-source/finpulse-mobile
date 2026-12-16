@@ -45,6 +45,8 @@ Tài liệu tổng hợp **100% các component, primitive UI, theme và utility*
 | `AssetAllocationDonut` | [AssetAllocationDonut.tsx](./charts/AssetAllocationDonut.tsx) | `slices`, `centerLabel`, `centerValueText`, `hideValues` | Biểu đồ vòng Donut SVG hiển thị tổng giá trị ở tâm (hỗ trợ ẩn số dư `hideValues`) và chú thích `%` từng nhóm tài sản. |
 | `MarketHeatmap` | [MarketHeatmap.tsx](./charts/MarketHeatmap.tsx) | `items`, `height`, `onSelectSymbol` | Bản đồ nhiệt Treemap tính kích thước ô theo `weight`, tô màu theo mức biến động (bao gồm Trần tím / Sàn xanh lơ) và bắt sự kiện chạm từng mã. |
 | `MarginHealthGauge` | [MarginHealthGauge.tsx](./charts/MarginHealthGauge.tsx) | `rttPercent`, `callThresholdPercent`, `forceSellThresholdPercent` | Đồng hồ bán nguyệt SVG + Reanimated hiển thị chỉ số RTT và trạng thái An toàn / Call Margin / Force Sell. |
+| `MonthlyPnlChart` | [MonthlyPnlChart.tsx](./charts/MonthlyPnlChart.tsx) | `data`, `title`, `hideValues`, `height` | Biểu đồ cột phân kỳ Lãi/Lỗ 6 tháng quanh trục 0 nét đứt, hiển thị tổng ròng ở góc phải và tooltip khi chạm cột. |
+| `CashFlowBarChart` | [CashFlowBarChart.tsx](./charts/CashFlowBarChart.tsx) | `data`, `title`, `hideValues`, `height` | Biểu đồ cột nhóm Nạp / Rút 6 tháng kèm 3 chỉ số phẳng (Tổng nạp, Tổng rút, Nạp ròng) và chú giải. |
 
 ---
 

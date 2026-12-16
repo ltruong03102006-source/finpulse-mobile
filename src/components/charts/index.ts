@@ -5,3 +5,5 @@ export * from './FinancialBarChart';
 export * from './AssetAllocationDonut';
 export * from './MarketHeatmap';
 export * from './MarginHealthGauge';
+export * from './MonthlyPnlChart';
+export * from './CashFlowBarChart';
