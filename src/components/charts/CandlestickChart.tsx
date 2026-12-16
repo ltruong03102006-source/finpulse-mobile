@@ -239,12 +239,13 @@ export function CandlestickChart({
 
   const indicatorSeries = useMemo(() => {
     const sma20 = calculateSMA(normalizedBars, 20);
+    const sma50 = calculateSMA(normalizedBars, 50);
     const ema12 = calculateEMA(normalizedBars, 12);
     const ema26 = calculateEMA(normalizedBars, 26);
     const boll = calculateBollingerBands(normalizedBars, 20, 2);
     const rsi14 = calculateRSI(normalizedBars, 14);
     const macd = calculateMACD(normalizedBars, 12, 26, 9);
-    return { sma20, ema12, ema26, boll, rsi14, macd };
+    return { sma20, sma50, ema12, ema26, boll, rsi14, macd };
   }, [normalizedBars]);
 
   const indicatorsPayload = useMemo<ChartIndicatorsPayload>(() => {
@@ -254,6 +255,9 @@ export function CandlestickChart({
 
     if (activeIndicators.includes('MA')) {
       payload.sma20 = mapLineSeries(normalizedBars, indicatorSeries.sma20);
+    }
+    if (activeIndicators.includes('MA50')) {
+      payload.sma50 = mapLineSeries(normalizedBars, indicatorSeries.sma50);
     }
     if (activeIndicators.includes('EMA')) {
       payload.ema12 = mapLineSeries(normalizedBars, indicatorSeries.ema12);

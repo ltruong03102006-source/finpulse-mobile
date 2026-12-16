@@ -361,6 +361,88 @@ export class PriceRangePrimitive implements ISeriesPrimitive<Time> {
   }
 }
 
+export class RectanglePrimitive implements ISeriesPrimitive<Time> {
+  private _p1: ChartDrawingAnchor;
+  private _p2: ChartDrawingAnchor;
+  private _color: string;
+  private _selected: boolean;
+  private _x1: number | null = null;
+  private _y1: number | null = null;
+  private _x2: number | null = null;
+  private _y2: number | null = null;
+  private _param: SeriesAttachedParameter<Time> | null = null;
+
+  constructor(
+    p1: ChartDrawingAnchor,
+    p2: ChartDrawingAnchor,
+    color: string,
+    selected = false
+  ) {
+    this._p1 = p1;
+    this._p2 = p2;
+    this._color = color;
+    this._selected = selected;
+  }
+
+  attached(param: SeriesAttachedParameter<Time>): void {
+    this._param = param;
+    this.updateAllViews();
+  }
+
+  detached(): void {
+    this._param = null;
+  }
+
+  updateAllViews(): void {
+    if (!this._param) return;
+    const ts = this._param.chart.timeScale();
+    const s = this._param.series;
+    const x1 = ts.timeToCoordinate(this._p1.time as Time);
+    const x2 = ts.timeToCoordinate(this._p2.time as Time);
+    const y1 = s.priceToCoordinate(this._p1.price);
+    const y2 = s.priceToCoordinate(this._p2.price);
+    this._x1 = x1 === null ? null : Number(x1);
+    this._x2 = x2 === null ? null : Number(x2);
+    this._y1 = y1 === null ? null : Number(y1);
+    this._y2 = y2 === null ? null : Number(y2);
+  }
+
+  paneViews(): readonly IPrimitivePaneView[] {
+    return [
+      {
+        zOrder: (): PrimitivePaneViewZOrder => 'top',
+        renderer: (): IPrimitivePaneRenderer | null => {
+          const { _x1: x1, _y1: y1, _x2: x2, _y2: y2 } = this;
+          if (x1 === null || y1 === null || x2 === null || y2 === null) {
+            return null;
+          }
+          const color = this._color;
+          const selected = this._selected;
+          return {
+            draw(target: CanvasTarget2D) {
+              target.useMediaCoordinateSpace(({ context }) => {
+                const left = Math.min(x1, x2);
+                const top = Math.min(y1, y2);
+                const width = Math.max(Math.abs(x2 - x1), 16);
+                const height = Math.max(Math.abs(y2 - y1), 16);
+                context.save();
+                context.globalAlpha = 0.14;
+                context.fillStyle = color;
+                context.fillRect(left, top, width, height);
+                context.globalAlpha = 0.85;
+                context.strokeStyle = color;
+                context.lineWidth = selected ? 2 : 1.4;
+                context.strokeRect(left, top, width, height);
+                context.restore();
+              });
+            },
+          };
+        },
+      },
+    ];
+  }
+}
+
 export function formatDrawingPrompt(
   tool: ChartDrawingTool,
   draftStep: 0 | 1
@@ -373,7 +455,12 @@ export function formatDrawingPrompt(
       ? 'Chạm điểm thứ 1 trên biểu đồ để bắt đầu đường xu hướng'
       : 'Chạm điểm thứ 2 để hoàn tất đường xu hướng';
   }
-  if (tool === 'PRICE_RANGE') {
+  if (tool === 'RECTANGLE') {
+    return draftStep === 0
+      ? 'Chạm góc thứ 1 trên biểu đồ để vẽ vùng chữ nhật'
+      : 'Chạm góc đối diện để hoàn tất vùng chữ nhật';
+  }
+  if (tool === 'PRICE_RANGE' || tool === 'RULER') {
     return draftStep === 0
       ? 'Chạm điểm thứ 1 trên biểu đồ để bắt đầu đo biên độ'
       : 'Chạm điểm thứ 2 để hoàn tất thước đo giá & %';
@@ -571,7 +658,58 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
                 };
               }
 
-              if (item.tool === 'PRICE_RANGE') {
+              if (item.tool === 'RECTANGLE') {
+                if (coords.x1 == null || coords.y1 == null) return null;
+                var bx1 = coords.x1;
+                var by1 = coords.y1;
+                var bx2 = coords.x2 != null ? coords.x2 : bx1;
+                var by2 = coords.y2 != null ? coords.y2 : by1;
+                var bColor = getColor();
+                return {
+                  draw: function (target) {
+                    target.useMediaCoordinateSpace(function (scope) {
+                      var ctx = scope.context;
+                      ctx.save();
+                      if (item.points.length < 2) {
+                        ctx.beginPath();
+                        ctx.arc(bx1, by1, 5.5, 0, Math.PI * 2);
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fill();
+                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = bColor;
+                        ctx.stroke();
+                        ctx.restore();
+                        return;
+                      }
+                      var left = Math.min(bx1, bx2);
+                      var top = Math.min(by1, by2);
+                      var width = Math.max(Math.abs(bx2 - bx1), 16);
+                      var height = Math.max(Math.abs(by2 - by1), 16);
+                      ctx.fillStyle = toRgbaLocal(bColor, isDraft ? 0.1 : 0.15);
+                      ctx.fillRect(left, top, width, height);
+                      ctx.strokeStyle = toRgbaLocal(bColor, isSelected ? 0.95 : 0.8);
+                      ctx.lineWidth = isSelected ? 2 : 1.4;
+                      if (isDraft) ctx.setLineDash([4, 3]);
+                      ctx.strokeRect(left, top, width, height);
+                      ctx.setLineDash([]);
+                      if (isSelected) {
+                        [[bx1, by1], [bx2, by2], [bx1, by2], [bx2, by1]].forEach(function (pt) {
+                          ctx.beginPath();
+                          ctx.arc(pt[0], pt[1], 4.5, 0, Math.PI * 2);
+                          ctx.fillStyle = '#FFFFFF';
+                          ctx.fill();
+                          ctx.lineWidth = 2;
+                          ctx.strokeStyle = bColor;
+                          ctx.stroke();
+                        });
+                      }
+                      ctx.restore();
+                    });
+                  },
+                };
+              }
+
+              if (item.tool === 'PRICE_RANGE' || item.tool === 'RULER') {
                 if (coords.x1 == null || coords.y1 == null) return null;
                 var rx1 = coords.x1;
                 var ry1 = coords.y1;
@@ -593,7 +731,7 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
                   pct.toFixed(2) +
                   '%) · ' +
                   barCount +
-                  ' nến';
+                  ' phiên';
 
                 return {
                   draw: function (target) {
@@ -684,6 +822,9 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
       var draftStart = null;
       var draftHover = null;
       var selectedId = null;
+      var magnetEnabled = false;
+      var locked = false;
+      var hidden = false;
       var attachedPrimitives = [];
       var draftPrimitive = null;
 
@@ -723,13 +864,20 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
 
       function rebuildPrimitives() {
         detachAll();
-        if (!attachedSeries) return;
+        if (!attachedSeries || hidden) return;
         for (var i = 0; i < drawings.length; i++) {
           var p = createPrimitiveForItem(drawings[i], ctxState);
           attachedSeries.attachPrimitive(p);
           attachedPrimitives.push(p);
         }
-        if (draftStart && (activeTool === 'TRENDLINE' || activeTool === 'PRICE_RANGE')) {
+        if (
+          !locked &&
+          draftStart &&
+          (activeTool === 'TRENDLINE' ||
+            activeTool === 'RECTANGLE' ||
+            activeTool === 'PRICE_RANGE' ||
+            activeTool === 'RULER')
+        ) {
           var pts = draftHover ? [draftStart, draftHover] : [draftStart];
           draftPrimitive = createPrimitiveForItem(
             { id: '__draft__', tool: activeTool, points: pts, isDraft: true },
@@ -737,6 +885,58 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
           );
           attachedSeries.attachPrimitive(draftPrimitive);
         }
+      }
+
+      function toNumericBarTime(t) {
+        if (typeof t === 'number') return t;
+        var parsed = Date.parse(String(t));
+        return isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+      }
+
+      function snapPriceToBar(time, rawPrice) {
+        if (!magnetEnabled) return rawPrice;
+        var bars = opts.getBars();
+        if (!bars || bars.length === 0) return rawPrice;
+        var targetBar = null;
+        for (var i = 0; i < bars.length; i++) {
+          if (bars[i].time === time) {
+            targetBar = bars[i];
+            break;
+          }
+        }
+        if (!targetBar) {
+          var targetNum = toNumericBarTime(time);
+          if (targetNum != null) {
+            var bestTimeDist = Infinity;
+            for (var k = 0; k < bars.length; k++) {
+              var bNum = toNumericBarTime(bars[k].time);
+              if (bNum != null) {
+                var td = Math.abs(bNum - targetNum);
+                if (td < bestTimeDist) {
+                  bestTimeDist = td;
+                  targetBar = bars[k];
+                }
+              }
+            }
+          }
+        }
+        if (!targetBar) return rawPrice;
+        var candidates = [
+          targetBar.open,
+          targetBar.high,
+          targetBar.low,
+          targetBar.close,
+        ];
+        var best = candidates[0];
+        var bestDiff = Math.abs(rawPrice - best);
+        for (var j = 1; j < candidates.length; j++) {
+          var d = Math.abs(rawPrice - candidates[j]);
+          if (d < bestDiff) {
+            bestDiff = d;
+            best = candidates[j];
+          }
+        }
+        return best;
       }
 
       function resolveAnchorFromParam(param) {
@@ -756,7 +956,7 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
           }
         }
         if (t == null) return null;
-        return { time: t, price: Number(price) };
+        return { time: t, price: snapPriceToBar(t, Number(price)) };
       }
 
       return {
@@ -784,8 +984,31 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
         refreshTheme: function () {
           rebuildPrimitives();
         },
+        setMagnet: function (enabled) {
+          magnetEnabled = Boolean(enabled);
+        },
+        setLocked: function (nextLocked) {
+          locked = Boolean(nextLocked);
+          if (locked) {
+            draftStart = null;
+            draftHover = null;
+            selectedId = null;
+            rebuildPrimitives();
+          }
+        },
+        setHidden: function (nextHidden) {
+          hidden = Boolean(nextHidden);
+          rebuildPrimitives();
+        },
         handleCrosshairMove: function (param) {
-          if (!draftStart || (activeTool !== 'TRENDLINE' && activeTool !== 'PRICE_RANGE')) {
+          if (
+            locked ||
+            !draftStart ||
+            (activeTool !== 'TRENDLINE' &&
+              activeTool !== 'RECTANGLE' &&
+              activeTool !== 'PRICE_RANGE' &&
+              activeTool !== 'RULER')
+          ) {
             return;
           }
           var hoverAnchor = resolveAnchorFromParam(param);
@@ -796,7 +1019,8 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
         handleClick: function (param) {
           if (!attachedSeries || !param || !param.point) return;
 
-          if (activeTool === 'NONE') {
+          if (activeTool === 'NONE' || locked) {
+            if (locked || hidden) return;
             var hitId = null;
             var bestDist = 18;
             var px = param.point.x;
@@ -812,7 +1036,10 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
                   hitId = it.id;
                 }
               } else if (
-                (it.tool === 'TRENDLINE' || it.tool === 'PRICE_RANGE') &&
+                (it.tool === 'TRENDLINE' ||
+                  it.tool === 'RECTANGLE' ||
+                  it.tool === 'PRICE_RANGE' ||
+                  it.tool === 'RULER') &&
                 c.x1 != null &&
                 c.y1 != null &&
                 c.x2 != null &&
@@ -860,7 +1087,12 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
             return;
           }
 
-          if (activeTool === 'TRENDLINE' || activeTool === 'PRICE_RANGE') {
+          if (
+            activeTool === 'TRENDLINE' ||
+            activeTool === 'RECTANGLE' ||
+            activeTool === 'PRICE_RANGE' ||
+            activeTool === 'RULER'
+          ) {
             if (!draftStart) {
               draftStart = anchor;
               draftHover = anchor;
@@ -903,6 +1135,15 @@ export function createTrendlinePrimitive(
   selected = false
 ): TrendlinePrimitive {
   return new TrendlinePrimitive(p1, p2, color, selected);
+}
+
+export function createRectanglePrimitive(
+  p1: ChartDrawingAnchor,
+  p2: ChartDrawingAnchor,
+  color: string,
+  selected = false
+): RectanglePrimitive {
+  return new RectanglePrimitive(p1, p2, color, selected);
 }
 
 export function createPriceRangePrimitive(

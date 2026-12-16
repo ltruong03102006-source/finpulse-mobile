@@ -1,4 +1,7 @@
 export * from './CandlestickChart';
+export * from './FullScreenTradingChart';
+export * from './IndicatorPickerSheet';
+export * from './LeftDrawingSidebar';
 export * from './DrawingToolbar';
 export * from './TradingChartCanvas';
 export * from './drawingPrimitives';
@@ -7,6 +10,7 @@ export type {
   ChartBridgeInboundCommand,
   ChartBridgeOutboundMessage,
   ChartCrosshairEvent,
+  ChartDateRangePreset,
   ChartDrawingAnchor,
   ChartIndicatorHistogramPoint,
   ChartIndicatorLinePoint,

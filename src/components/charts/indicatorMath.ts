@@ -223,3 +223,35 @@ export function calculateMACD<T extends ClosePriceSample>(
 
   return { macdLine, signalLine, histogram };
 }
+
+/**
+ * Simple Moving Average over candle volume (default 20-period Volume MA20).
+ */
+export function calculateVolumeSMA<T extends { volume: number }>(
+  candles: readonly T[],
+  period = 20
+): Array<number | null> {
+  if (!Array.isArray(candles) || candles.length === 0 || period <= 0) {
+    return candles ? candles.map(() => null) : [];
+  }
+
+  const out: Array<number | null> = Array(candles.length).fill(null);
+  let rollingSum = 0;
+
+  for (let i = 0; i < candles.length; i++) {
+    const vol = Number(candles[i]?.volume);
+    const safeVol = Number.isFinite(vol) ? vol : 0;
+    rollingSum += safeVol;
+
+    if (i >= period) {
+      const leaving = Number(candles[i - period]?.volume);
+      rollingSum -= Number.isFinite(leaving) ? leaving : 0;
+    }
+
+    if (i >= period - 1) {
+      out[i] = rollingSum / period;
+    }
+  }
+
+  return out;
+}

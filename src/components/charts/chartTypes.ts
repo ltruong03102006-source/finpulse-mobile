@@ -1,4 +1,9 @@
-import type { CandleDatum, TechnicalIndicatorKey } from '../types/uiModels';
+import type {
+  CandleDatum,
+  ExchangeCode,
+  SessionPhase,
+  TechnicalIndicatorKey,
+} from '../types/uiModels';
 
 export type ChartRenderMode = 'candle' | 'line';
 
@@ -6,7 +11,19 @@ export type ChartDrawingTool =
   | 'NONE'
   | 'HORIZONTAL_LINE'
   | 'TRENDLINE'
-  | 'PRICE_RANGE';
+  | 'RECTANGLE'
+  | 'PRICE_RANGE'
+  | 'RULER';
+
+export type ChartDateRangePreset =
+  | '1D'
+  | '5D'
+  | '1M'
+  | '3M'
+  | '6M'
+  | 'YTD'
+  | '1Y'
+  | 'ALL';
 
 export interface ChartDrawingAnchor {
   time: string | number;
@@ -65,6 +82,7 @@ export interface ChartIndicatorHistogramPoint {
 export interface ChartIndicatorsPayload {
   activeIndicators: TechnicalIndicatorKey[];
   sma20?: ChartIndicatorLinePoint[];
+  sma50?: ChartIndicatorLinePoint[];
   ema12?: ChartIndicatorLinePoint[];
   ema26?: ChartIndicatorLinePoint[];
   boll?: {
@@ -78,6 +96,7 @@ export interface ChartIndicatorsPayload {
     signalLine: ChartIndicatorLinePoint[];
     histogram: ChartIndicatorHistogramPoint[];
   };
+  volumeMa20?: ChartIndicatorLinePoint[];
 }
 
 export interface NormalizedChartBar {
@@ -105,10 +124,15 @@ export type ChartBridgeInboundCommand =
         }>;
         mode: ChartRenderMode;
         referencePrice: number | null;
+        separateVolumePane?: boolean;
         indicators?: ChartIndicatorsPayload;
         markers?: NormalizedChartMarker[];
         drawings?: ChartDrawingItem[];
         drawingTool?: ChartDrawingTool;
+        magnetEnabled?: boolean;
+        drawingsLocked?: boolean;
+        drawingsHidden?: boolean;
+        autoScale?: boolean;
         fitContent: boolean;
       };
     }
@@ -124,6 +148,7 @@ export type ChartBridgeInboundCommand =
           volume: number;
         };
         mode: ChartRenderMode;
+        separateVolumePane?: boolean;
         indicators?: ChartIndicatorsPayload;
         markers?: NormalizedChartMarker[];
       };
@@ -150,6 +175,38 @@ export type ChartBridgeInboundCommand =
       type: 'SET_DRAWINGS';
       payload: {
         drawings: ChartDrawingItem[];
+      };
+    }
+  | {
+      type: 'SET_MAGNET';
+      payload: {
+        enabled: boolean;
+      };
+    }
+  | {
+      type: 'SET_DRAWING_LOCKED';
+      payload: {
+        locked: boolean;
+      };
+    }
+  | {
+      type: 'SET_DRAWINGS_HIDDEN';
+      payload: {
+        hidden: boolean;
+      };
+    }
+  | {
+      type: 'SET_AUTO_SCALE';
+      payload: {
+        autoScale: boolean;
+      };
+    }
+  | {
+      type: 'SET_VISIBLE_RANGE';
+      payload: {
+        from?: number;
+        to?: number;
+        fitContent?: boolean;
       };
     }
   | {
@@ -191,4 +248,25 @@ export interface CandlestickChartProps {
   preferWebView?: boolean;
   variant?: 'card' | 'flat';
   onSelectCandle?: (candle: CandleDatum, index: number) => void;
+}
+
+export interface FullScreenTradingChartProps {
+  symbol: string;
+  exchange?: ExchangeCode | string;
+  sessionPhase?: SessionPhase;
+  bars: CandleDatum[];
+  latestTick?: CandleDatum | null;
+  referencePrice?: number | null;
+  openSymbols?: string[];
+  timeframe?: string;
+  onSelectTimeframe?: (timeframe: string) => void;
+  onSelectSymbol?: (symbol: string) => void;
+  onAddSymbol?: () => void;
+  onClose?: () => void;
+  initialMode?: ChartRenderMode;
+  activeIndicators?: TechnicalIndicatorKey[];
+  onToggleIndicator?: (indicator: TechnicalIndicatorKey) => void;
+  markers?: ChartMarkerItem[];
+  drawings?: ChartDrawingItem[];
+  onDrawingsChange?: (items: ChartDrawingItem[]) => void;
 }

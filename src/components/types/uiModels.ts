@@ -280,7 +280,13 @@ export interface PaywallPlan {
   recommended?: boolean;
 }
 
-export type TechnicalIndicatorKey = 'MA' | 'EMA' | 'BOLL' | 'RSI' | 'MACD';
+export type TechnicalIndicatorKey =
+  | 'MA'
+  | 'MA50'
+  | 'EMA'
+  | 'BOLL'
+  | 'RSI'
+  | 'MACD';
 
 export interface CandleDatum {
   time: string;

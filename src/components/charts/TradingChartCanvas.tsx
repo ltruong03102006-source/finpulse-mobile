@@ -32,10 +32,15 @@ export interface TradingChartCanvasProps {
   mode: ChartRenderMode;
   theme: ChartThemePalette;
   referencePrice?: number | null;
+  separateVolumePane?: boolean;
   indicators?: ChartIndicatorsPayload;
   markers?: NormalizedChartMarker[];
   drawings?: ChartDrawingItem[];
   drawingTool?: ChartDrawingTool;
+  magnetEnabled?: boolean;
+  drawingsLocked?: boolean;
+  drawingsHidden?: boolean;
+  autoScale?: boolean;
   height: number;
   onCrosshairTimeChange?: (time: string | number | null) => void;
   onDrawingsChange?: (drawings: ChartDrawingItem[]) => void;
@@ -118,6 +123,7 @@ function buildOfflineChartHtml(
     var el = document.getElementById('chart');
     var theme = ${safeTheme};
     var currentMode = 'candle';
+    var currentSeparateVolume = false;
     var currentBars = [];
     var currentRefPrice = null;
     var currentIndicators = null;
@@ -125,12 +131,14 @@ function buildOfflineChartHtml(
 
     var mainSeries = null;
     var volumeSeries = null;
+    var volumeMaSeries = null;
     var refPriceLine = null;
     var markersPlugin = null;
     var drawingCtrl = null;
 
     var overlaySeries = {
       sma20: null,
+      sma50: null,
       ema12: null,
       ema26: null,
       bollUpper: null,
@@ -162,6 +170,7 @@ function buildOfflineChartHtml(
       var isDark = theme.mode === 'dark';
       return {
         sma20: isDark ? '#FBBF24' : '#D97706',
+        sma50: isDark ? '#F472B6' : '#DB2777',
         ema12: isDark ? '#38BDF8' : '#0284C7',
         ema26: isDark ? '#C084FC' : '#7C3AED',
         bollBand: isDark ? '#2DD4BF' : '#0D9488',
@@ -179,6 +188,14 @@ function buildOfflineChartHtml(
         return Math.round(n).toLocaleString('en-US');
       }
       return n.toFixed(2);
+    }
+
+    function formatCompactVol(val) {
+      var n = Number(val);
+      if (!isFinite(n)) return '';
+      if (Math.abs(n) >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+      if (Math.abs(n) >= 1000) return (n / 1000).toFixed(1) + 'K';
+      return String(Math.round(n));
     }
 
     function formatDecimal(val) {
@@ -327,6 +344,7 @@ function buildOfflineChartHtml(
 
     function clearIndicatorSeries(removeExtraPanes) {
       overlaySeries.sma20 = safeRemoveSeries(overlaySeries.sma20);
+      overlaySeries.sma50 = safeRemoveSeries(overlaySeries.sma50);
       overlaySeries.ema12 = safeRemoveSeries(overlaySeries.ema12);
       overlaySeries.ema26 = safeRemoveSeries(overlaySeries.ema26);
       overlaySeries.bollUpper = safeRemoveSeries(overlaySeries.bollUpper);
@@ -368,6 +386,7 @@ function buildOfflineChartHtml(
       }
       mainSeries = safeRemoveSeries(mainSeries);
       volumeSeries = safeRemoveSeries(volumeSeries);
+      volumeMaSeries = safeRemoveSeries(volumeMaSeries);
     }
 
     function applyRefPriceLine() {
@@ -417,16 +436,18 @@ function buildOfflineChartHtml(
       }
     }
 
-    function ensureSeriesForMode(mode) {
-      if (mainSeries && currentMode === mode) {
+    function ensureSeriesForMode(mode, separateVolume) {
+      var nextSeparate = Boolean(separateVolume);
+      if (mainSeries && currentMode === mode && currentSeparateVolume === nextSeparate) {
         return;
       }
       clearMainSeries();
       currentMode = mode;
+      currentSeparateVolume = nextSeparate;
 
       if (mode === 'line') {
         chart.priceScale('right').applyOptions({
-          scaleMargins: { top: 0.1, bottom: 0.08 },
+          scaleMargins: { top: 0.08, bottom: 0.06 },
         });
         mainSeries = chart.addSeries(LWC.AreaSeries, {
           lineColor: theme.brand,
@@ -438,10 +459,10 @@ function buildOfflineChartHtml(
           crosshairMarkerVisible: true,
           crosshairMarkerRadius: 4,
           priceFormat: { type: 'custom', formatter: formatVnPrice, minMove: 1 },
-        });
+        }, 0);
       } else {
         chart.priceScale('right').applyOptions({
-          scaleMargins: { top: 0.08, bottom: 0.22 },
+          scaleMargins: { top: 0.08, bottom: nextSeparate ? 0.06 : 0.22 },
         });
         mainSeries = chart.addSeries(LWC.CandlestickSeries, {
           upColor: theme.up,
@@ -453,7 +474,26 @@ function buildOfflineChartHtml(
           priceLineVisible: true,
           lastValueVisible: true,
           priceFormat: { type: 'custom', formatter: formatVnPrice, minMove: 1 },
-        });
+        }, 0);
+      }
+
+      if (nextSeparate) {
+        volumeSeries = chart.addSeries(LWC.HistogramSeries, {
+          priceFormat: { type: 'custom', formatter: formatCompactVol, minMove: 1 },
+          lastValueVisible: false,
+          priceLineVisible: false,
+        }, 1);
+        volumeMaSeries = chart.addSeries(LWC.AreaSeries, {
+          lineColor: theme.mode === 'dark' ? '#38BDF8' : '#0284C7',
+          topColor: toRgba(theme.mode === 'dark' ? '#38BDF8' : '#0284C7', 0.24),
+          bottomColor: toRgba(theme.mode === 'dark' ? '#38BDF8' : '#0284C7', 0.02),
+          lineWidth: 1.5,
+          lastValueVisible: false,
+          priceLineVisible: false,
+          crosshairMarkerVisible: false,
+          priceFormat: { type: 'custom', formatter: formatCompactVol, minMove: 1 },
+        }, 1);
+      } else if (mode === 'candle') {
         volumeSeries = chart.addSeries(LWC.HistogramSeries, {
           priceFormat: { type: 'volume' },
           priceScaleId: '',
@@ -480,6 +520,7 @@ function buildOfflineChartHtml(
         ? currentIndicators.activeIndicators
         : [];
       var showMa = activeList.indexOf('MA') >= 0;
+      var showMa50 = activeList.indexOf('MA50') >= 0;
       var showEma = activeList.indexOf('EMA') >= 0;
       var showBoll = activeList.indexOf('BOLL') >= 0;
       var showRsi = activeList.indexOf('RSI') >= 0;
@@ -487,6 +528,7 @@ function buildOfflineChartHtml(
 
       var sig = [
         showMa ? 'MA' : '',
+        showMa50 ? 'MA50' : '',
         showEma ? 'EMA' : '',
         showBoll ? 'BOLL' : '',
         showRsi ? 'RSI' : '',
@@ -497,7 +539,8 @@ function buildOfflineChartHtml(
 
       if (sig !== activeIndicatorSig) {
         clearIndicatorSeries(false);
-        var desiredPanes = 1 + (showRsi ? 1 : 0) + (showMacd ? 1 : 0);
+        var basePanes = currentSeparateVolume ? 2 : 1;
+        var desiredPanes = basePanes + (showRsi ? 1 : 0) + (showMacd ? 1 : 0);
 
         try {
           var existingPanes = chart.panes();
@@ -518,6 +561,14 @@ function buildOfflineChartHtml(
           overlaySeries.sma20 = chart.addSeries(
             LWC.LineSeries,
             Object.assign({}, commonOverlayOpts, { color: indColors.sma20 }),
+            0
+          );
+        }
+
+        if (showMa50) {
+          overlaySeries.sma50 = chart.addSeries(
+            LWC.LineSeries,
+            Object.assign({}, commonOverlayOpts, { color: indColors.sma50 }),
             0
           );
         }
@@ -563,7 +614,7 @@ function buildOfflineChartHtml(
           );
         }
 
-        var nextPaneIdx = 1;
+        var nextPaneIdx = currentSeparateVolume ? 2 : 1;
 
         if (showRsi) {
           var rsiPane = nextPaneIdx;
@@ -640,15 +691,31 @@ function buildOfflineChartHtml(
 
         try {
           var allPanes = chart.panes();
-          if (allPanes.length === 1) {
-            allPanes[0].setStretchFactor(1);
-          } else if (allPanes.length === 2) {
-            allPanes[0].setStretchFactor(0.7);
-            allPanes[1].setStretchFactor(0.3);
-          } else if (allPanes.length >= 3) {
-            allPanes[0].setStretchFactor(0.56);
-            allPanes[1].setStretchFactor(0.22);
-            allPanes[2].setStretchFactor(0.22);
+          if (currentSeparateVolume) {
+            if (allPanes.length === 2) {
+              allPanes[0].setStretchFactor(0.74);
+              allPanes[1].setStretchFactor(0.26);
+            } else if (allPanes.length === 3) {
+              allPanes[0].setStretchFactor(0.56);
+              allPanes[1].setStretchFactor(0.22);
+              allPanes[2].setStretchFactor(0.22);
+            } else if (allPanes.length >= 4) {
+              allPanes[0].setStretchFactor(0.48);
+              allPanes[1].setStretchFactor(0.18);
+              allPanes[2].setStretchFactor(0.17);
+              allPanes[3].setStretchFactor(0.17);
+            }
+          } else {
+            if (allPanes.length === 1) {
+              allPanes[0].setStretchFactor(1);
+            } else if (allPanes.length === 2) {
+              allPanes[0].setStretchFactor(0.7);
+              allPanes[1].setStretchFactor(0.3);
+            } else if (allPanes.length >= 3) {
+              allPanes[0].setStretchFactor(0.56);
+              allPanes[1].setStretchFactor(0.22);
+              allPanes[2].setStretchFactor(0.22);
+            }
           }
         } catch (e) {}
 
@@ -657,6 +724,9 @@ function buildOfflineChartHtml(
 
       if (showMa && overlaySeries.sma20) {
         overlaySeries.sma20.setData(currentIndicators.sma20 || []);
+      }
+      if (showMa50 && overlaySeries.sma50) {
+        overlaySeries.sma50.setData(currentIndicators.sma50 || []);
       }
       if (showEma && overlaySeries.ema12 && overlaySeries.ema26) {
         overlaySeries.ema12.setData(currentIndicators.ema12 || []);
@@ -690,9 +760,12 @@ function buildOfflineChartHtml(
         macdSeries.macd.setData(m.macdLine || []);
         macdSeries.signal.setData(m.signalLine || []);
       }
+      if (volumeMaSeries && currentIndicators.volumeMa20) {
+        volumeMaSeries.setData(currentIndicators.volumeMa20);
+      }
     }
 
-    function renderAllData(bars, mode, refPrice, indicators, markers, fitContent) {
+    function renderAllData(bars, mode, refPrice, separateVolume, indicators, markers, fitContent) {
       currentBars = Array.isArray(bars) ? bars : [];
       if (refPrice !== undefined) {
         currentRefPrice = refPrice;
@@ -700,7 +773,7 @@ function buildOfflineChartHtml(
       if (markers !== undefined) {
         currentMarkers = Array.isArray(markers) ? markers : [];
       }
-      ensureSeriesForMode(mode);
+      ensureSeriesForMode(mode, separateVolume !== undefined ? separateVolume : currentSeparateVolume);
 
       if (mode === 'line') {
         mainSeries.setData(
@@ -734,19 +807,20 @@ function buildOfflineChartHtml(
             };
           })
         );
-        if (volumeSeries) {
-          volumeSeries.setData(
-            currentBars.map(function (b) {
-              var volColor =
-                b.close > b.open
-                  ? toRgba(theme.up, 0.48)
-                  : b.close < b.open
-                    ? toRgba(theme.down, 0.48)
-                    : toRgba(theme.ref, 0.48);
-              return { time: b.time, value: b.volume, color: volColor };
-            })
-          );
-        }
+      }
+
+      if (volumeSeries) {
+        volumeSeries.setData(
+          currentBars.map(function (b) {
+            var volColor =
+              b.close > b.open
+                ? toRgba(theme.up, 0.5)
+                : b.close < b.open
+                  ? toRgba(theme.down, 0.5)
+                  : toRgba(theme.ref, 0.5);
+            return { time: b.time, value: b.volume, color: volColor };
+          })
+        );
       }
 
       if (indicators !== undefined) {
@@ -793,6 +867,7 @@ function buildOfflineChartHtml(
         currentBars,
         currentMode,
         currentRefPrice,
+        currentSeparateVolume,
         currentIndicators,
         currentMarkers,
         false
@@ -809,16 +884,29 @@ function buildOfflineChartHtml(
           cmd.payload.bars,
           cmd.payload.mode,
           cmd.payload.referencePrice,
+          cmd.payload.separateVolumePane,
           cmd.payload.indicators,
           cmd.payload.markers,
           cmd.payload.fitContent
         );
+        if (cmd.payload.autoScale !== undefined) {
+          chart.priceScale('right').applyOptions({ autoScale: Boolean(cmd.payload.autoScale) });
+        }
         if (drawingCtrl) {
           if (cmd.payload.drawings !== undefined) {
             drawingCtrl.setDrawings(cmd.payload.drawings);
           }
           if (cmd.payload.drawingTool !== undefined) {
             drawingCtrl.setTool(cmd.payload.drawingTool);
+          }
+          if (cmd.payload.magnetEnabled !== undefined) {
+            drawingCtrl.setMagnet(cmd.payload.magnetEnabled);
+          }
+          if (cmd.payload.drawingsLocked !== undefined) {
+            drawingCtrl.setLocked(cmd.payload.drawingsLocked);
+          }
+          if (cmd.payload.drawingsHidden !== undefined) {
+            drawingCtrl.setHidden(cmd.payload.drawingsHidden);
           }
         }
       } else if (cmd.type === 'UPDATE_TICK') {
@@ -828,6 +916,7 @@ function buildOfflineChartHtml(
             currentBars,
             cmd.payload.mode,
             currentRefPrice,
+            currentSeparateVolume,
             cmd.payload.indicators,
             cmd.payload.markers,
             false
@@ -890,11 +979,40 @@ function buildOfflineChartHtml(
         if (drawingCtrl) {
           drawingCtrl.setDrawings(cmd.payload.drawings);
         }
+      } else if (cmd.type === 'SET_MAGNET') {
+        if (drawingCtrl) {
+          drawingCtrl.setMagnet(cmd.payload.enabled);
+        }
+      } else if (cmd.type === 'SET_DRAWING_LOCKED') {
+        if (drawingCtrl) {
+          drawingCtrl.setLocked(cmd.payload.locked);
+        }
+      } else if (cmd.type === 'SET_DRAWINGS_HIDDEN') {
+        if (drawingCtrl) {
+          drawingCtrl.setHidden(cmd.payload.hidden);
+        }
+      } else if (cmd.type === 'SET_AUTO_SCALE') {
+        chart.priceScale('right').applyOptions({
+          autoScale: Boolean(cmd.payload.autoScale),
+        });
+      } else if (cmd.type === 'SET_VISIBLE_RANGE') {
+        if (cmd.payload.fitContent) {
+          chart.timeScale().fitContent();
+        } else if (
+          typeof cmd.payload.from === 'number' &&
+          typeof cmd.payload.to === 'number'
+        ) {
+          chart.timeScale().setVisibleLogicalRange({
+            from: cmd.payload.from,
+            to: cmd.payload.to,
+          });
+        }
       } else if (cmd.type === 'SET_MODE') {
         renderAllData(
           currentBars,
           cmd.payload.mode,
           cmd.payload.referencePrice,
+          currentSeparateVolume,
           currentIndicators,
           currentMarkers,
           true
@@ -1014,10 +1132,15 @@ export const TradingChartCanvas = forwardRef<
     mode,
     theme,
     referencePrice = null,
+    separateVolumePane = false,
     indicators,
     markers,
     drawings,
     drawingTool = 'NONE',
+    magnetEnabled = false,
+    drawingsLocked = false,
+    drawingsHidden = false,
+    autoScale = true,
     height,
     onCrosshairTimeChange,
     onDrawingsChange,
@@ -1158,10 +1281,15 @@ export const TradingChartCanvas = forwardRef<
     mode: ChartRenderMode;
     themeKey: string;
     referencePrice: number | null;
+    separateVolumePane: boolean;
     indicators?: ChartIndicatorsPayload;
     markers?: NormalizedChartMarker[];
     drawings?: ChartDrawingItem[];
     drawingTool?: ChartDrawingTool;
+    magnetEnabled: boolean;
+    drawingsLocked: boolean;
+    drawingsHidden: boolean;
+    autoScale: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -1196,10 +1324,15 @@ export const TradingChartCanvas = forwardRef<
           })),
           mode,
           referencePrice: normalizedRef,
+          separateVolumePane,
           indicators,
           markers,
           drawings,
           drawingTool,
+          magnetEnabled,
+          drawingsLocked,
+          drawingsHidden,
+          autoScale,
           fitContent: true,
         },
       });
@@ -1208,10 +1341,15 @@ export const TradingChartCanvas = forwardRef<
         mode,
         themeKey,
         referencePrice: normalizedRef,
+        separateVolumePane,
         indicators,
         markers,
         drawings,
         drawingTool,
+        magnetEnabled,
+        drawingsLocked,
+        drawingsHidden,
+        autoScale,
       };
       return;
     }
@@ -1220,7 +1358,10 @@ export const TradingChartCanvas = forwardRef<
       sendCommand({ type: 'SET_THEME', payload: { theme } });
     }
 
-    if (prev.mode !== mode) {
+    if (
+      prev.mode !== mode ||
+      prev.separateVolumePane !== separateVolumePane
+    ) {
       sendCommand({
         type: 'SET_DATA',
         payload: {
@@ -1234,10 +1375,15 @@ export const TradingChartCanvas = forwardRef<
           })),
           mode,
           referencePrice: normalizedRef,
+          separateVolumePane,
           indicators,
           markers,
           drawings,
           drawingTool,
+          magnetEnabled,
+          drawingsLocked,
+          drawingsHidden,
+          autoScale,
           fitContent: true,
         },
       });
@@ -1258,6 +1404,7 @@ export const TradingChartCanvas = forwardRef<
             volume: latest.volume,
           },
           mode,
+          separateVolumePane,
           indicators,
           markers,
         },
@@ -1279,10 +1426,15 @@ export const TradingChartCanvas = forwardRef<
           })),
           mode,
           referencePrice: normalizedRef,
+          separateVolumePane,
           indicators,
           markers,
           drawings,
           drawingTool,
+          magnetEnabled,
+          drawingsLocked,
+          drawingsHidden,
+          autoScale,
           fitContent: true,
         },
       });
@@ -1302,6 +1454,30 @@ export const TradingChartCanvas = forwardRef<
           payload: { tool: drawingTool },
         });
       }
+      if (prev.magnetEnabled !== magnetEnabled) {
+        sendCommand({
+          type: 'SET_MAGNET',
+          payload: { enabled: magnetEnabled },
+        });
+      }
+      if (prev.drawingsLocked !== drawingsLocked) {
+        sendCommand({
+          type: 'SET_DRAWING_LOCKED',
+          payload: { locked: drawingsLocked },
+        });
+      }
+      if (prev.drawingsHidden !== drawingsHidden) {
+        sendCommand({
+          type: 'SET_DRAWINGS_HIDDEN',
+          payload: { hidden: drawingsHidden },
+        });
+      }
+      if (prev.autoScale !== autoScale) {
+        sendCommand({
+          type: 'SET_AUTO_SCALE',
+          payload: { autoScale },
+        });
+      }
     }
 
     prevSnapshotRef.current = {
@@ -1309,20 +1485,30 @@ export const TradingChartCanvas = forwardRef<
       mode,
       themeKey,
       referencePrice: normalizedRef,
+      separateVolumePane,
       indicators,
       markers,
       drawings,
       drawingTool,
+      magnetEnabled,
+      drawingsLocked,
+      drawingsHidden,
+      autoScale,
     };
   }, [
     bars,
     mode,
     theme,
     referencePrice,
+    separateVolumePane,
     indicators,
     markers,
     drawings,
     drawingTool,
+    magnetEnabled,
+    drawingsLocked,
+    drawingsHidden,
+    autoScale,
     sendCommand,
   ]);
 
