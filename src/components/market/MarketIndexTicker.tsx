@@ -1,5 +1,5 @@
-import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import React, { useMemo } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -32,24 +32,49 @@ import type { MarketIndexItem } from '../types/uiModels';
 import {
   formatSignedChange,
   formatSignedPercent,
-  formatVndAmount,
+  formatStockPrice,
 } from '../utils/format';
 
+export type MarketIndex = MarketIndexItem;
 export type { MarketIndexItem };
 
 export interface MarketIndexTickerProps {
   indices: MarketIndexItem[];
   selectedCode?: string;
-  onSelectIndex?: (code: string) => void;
+  onSelectIndex?: (item: MarketIndexItem) => void;
 }
 
 interface MarketIndexCardItemProps {
   item: MarketIndexItem;
-  onSelectIndex?: (code: string) => void;
+  cardWidth: number;
+  onSelectIndex?: (item: MarketIndexItem) => void;
+}
+
+function formatIndexPoints(value: number): string {
+  if (!Number.isFinite(value)) return '--';
+  const fixed = value.toFixed(2);
+  const [intPart, decPart] = fixed.split('.');
+  const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${withCommas}.${decPart}`;
+}
+
+function formatCompactLiquidity(valueVnd: number): string {
+  if (!Number.isFinite(valueVnd)) return '--';
+  const abs = Math.abs(valueVnd);
+  if (abs >= 1e9) {
+    const ty = Math.round(abs / 1e9);
+    return `${formatStockPrice(ty)} tỷ`;
+  }
+  if (abs >= 1e6) {
+    const tr = Math.round(abs / 1e6);
+    return `${formatStockPrice(tr)} tr`;
+  }
+  return formatStockPrice(abs);
 }
 
 const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
   item,
+  cardWidth,
   onSelectIndex,
 }: MarketIndexCardItemProps) {
   const tokens = useSemanticTokens();
@@ -79,18 +104,27 @@ const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
         easing: Easing.out(Easing.cubic),
       })
     );
-    onSelectIndex?.(item.code);
+    onSelectIndex?.(item);
   };
 
   return (
     <Pressable
       onPress={handlePress}
-      style={{ minHeight: touchTarget.minHeight }}
+      style={({ pressed }) => [
+        styles.pressableWrap,
+        {
+          opacity: pressed ? 0.88 : 1,
+          transform: [{ scale: pressed ? 0.985 : 1 }],
+        },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`Mở biểu đồ chỉ số ${item.label}`}
     >
       <Card
         style={[
           styles.card,
           {
+            width: cardWidth,
             backgroundColor: tokens.bgSurface,
             borderColor: tokens.borderSubtle,
           },
@@ -101,8 +135,8 @@ const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
           style={[styles.flashOverlay, overlayAnimatedStyle]}
         />
 
-        <HStack className="items-center justify-between gap-2">
-          <VStack className="gap-0.5 flex-1">
+        <HStack className="items-center justify-between gap-1.5">
+          <VStack className="gap-0.5 flex-1 min-w-0">
             <Text
               style={[
                 typeScale.caption,
@@ -121,9 +155,11 @@ const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
                   { color: pair.text, fontWeight: '800' },
                 ]}
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
                 maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
               >
-                {item.value.toFixed(2)}
+                {formatIndexPoints(item.value)}
               </Text>
             </PriceFlashCell>
           </VStack>
@@ -132,20 +168,22 @@ const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
             <SparklineMiniChart
               points={item.sparklinePoints}
               refPrice={item.refValue}
-              width={52}
-              height={26}
+              width={46}
+              height={24}
             />
           ) : null}
         </HStack>
 
-        <HStack className="items-center justify-between gap-2 mt-1">
+        <HStack style={styles.bottomMetricsRow}>
           <Text
             style={[
-              typeScale.micro,
+              styles.bottomLeftText,
               tabularNumsStyle,
-              { color: pair.text, fontWeight: '700' },
+              { color: pair.text },
             ]}
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.78}
             maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
           >
             {`${formatSignedChange(item.change, { unit: 'thousand' })} (${formatSignedPercent(item.changePercent)})`}
@@ -154,17 +192,16 @@ const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
           {item.tradingValueVnd !== undefined ? (
             <Text
               style={[
-                typeScale.micro,
+                styles.bottomRightText,
                 tabularNumsStyle,
-                { color: tokens.textMuted, fontWeight: '600' },
+                { color: tokens.textMuted },
               ]}
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}
               maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
             >
-              {formatVndAmount(item.tradingValueVnd, {
-                compact: true,
-                withSymbol: false,
-              })}
+              {formatCompactLiquidity(item.tradingValueVnd)}
             </Text>
           ) : null}
         </HStack>
@@ -175,13 +212,22 @@ const MarketIndexCardItem = React.memo(function MarketIndexCardItem({
 
 /**
  * Horizontally scrollable Vietnam market indices ticker strip
- * (VN-Index, VN30, HNX-Index, UPCOM-Index) with mini sparklines.
+ * (VN-Index, VN30, HNX-Index, UPCOM-Index) with responsive card sizing and mini sparklines.
  */
 export function MarketIndexTicker({
   indices,
   selectedCode: _selectedCode,
   onSelectIndex,
 }: MarketIndexTickerProps) {
+  const { width: screenWidth } = useWindowDimensions();
+
+  const cardWidth = useMemo(() => {
+    const safeWidth = screenWidth > 0 ? screenWidth : 390;
+    // Left padding (16) + 2 gaps (2 * 8 = 16) leaves space for 2 full cards + ~15% peek of the 3rd
+    const computed = Math.floor((safeWidth - 32) / 2.15);
+    return Math.max(150, Math.min(220, computed));
+  }, [screenWidth]);
+
   return (
     <ScrollView
       horizontal
@@ -192,6 +238,7 @@ export function MarketIndexTicker({
         <MarketIndexCardItem
           key={idx.code}
           item={idx}
+          cardWidth={cardWidth}
           onSelectIndex={onSelectIndex}
         />
       ))}
@@ -204,11 +251,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
   },
+  pressableWrap: {
+    minHeight: touchTarget.minHeight,
+  },
   card: {
-    width: 176,
     borderWidth: 1,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 3,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -218,5 +268,25 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
+  },
+  bottomMetricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginTop: 6,
+  },
+  bottomLeftText: {
+    flexShrink: 1,
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
+  },
+  bottomRightText: {
+    flexShrink: 1,
+    textAlign: 'right',
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '600',
   },
 });
