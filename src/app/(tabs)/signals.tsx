@@ -1,20 +1,18 @@
 import { useRouter } from 'expo-router';
-import { Bell, ChevronDown, Search, Star } from 'lucide-react-native';
-import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, Search, Star } from 'lucide-react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  CandlestickChart,
+  AnalysisCompactChart,
   CorporateActionCalendar,
   CorporateActionCard,
-  DateTimeRangePicker,
   ExchangeTag,
   FinancialBarChart,
   FinancialMetricsGrid,
   FundamentalScoreBadges,
   FundamentalsSummaryCard,
-  IndicatorToolbar,
   NUMERIC_FONT_MULTIPLIER,
   NewsTickerCard,
   OrderBookWidget,
@@ -35,24 +33,14 @@ import {
   spacing,
   tabularNumsStyle,
   touchTarget,
-  type ChartDrawingItem,
-  type DateTimeRangeValue,
+  type CandleDatum,
+  type ChartMarkerItem,
   type TechnicalIndicatorKey,
   typeScale,
   useMarketColors,
   useSemanticTokens,
 } from '@/components';
-import {
-  Actionsheet,
-  ActionsheetBackdrop,
-  ActionsheetContent,
-  ActionsheetDragIndicator,
-  ActionsheetDragIndicatorWrapper,
-  ActionsheetScrollView,
-} from '@/components/ui/actionsheet';
 import { Badge, BadgeText } from '@/components/ui/badge';
-import { Divider } from '@/components/ui/divider';
-import { Heading } from '@/components/ui/heading';
 import { HStack } from '@/components/ui/hstack';
 import { Text } from '@/components/ui/text';
 import {
@@ -68,61 +56,12 @@ import {
   getMockFinancialMetrics,
   getMockFundamentalBadges,
   getMockFundamentalPeriods,
-  getMockOhlcvBarsForRange,
   getMockOhlcvBarsForTimeframe,
   getMockOrderBookForSymbol,
   getMockTimeAndSalesForSymbol,
 } from '@/data';
 import { SearchAndNotificationModals } from '@/features/SearchAndNotificationModals';
 import { useFinPulseMockStore } from '@/store';
-
-const INTRADAY_TIMEFRAMES = ['1m', '5m', '15m', '1H'] as const;
-const LONGTERM_TIMEFRAMES = ['1D', '1W', '1M', '1Y'] as const;
-
-function formatShortDateYY(date: Date): string {
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yy = String(date.getFullYear()).slice(-2);
-  return `${dd}/${mm}/${yy}`;
-}
-
-function formatUtcPlus7Time(now: Date): string {
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60_000;
-  const vn = new Date(utcMs + 7 * 3_600_000);
-  const hh = String(vn.getHours()).padStart(2, '0');
-  const mm = String(vn.getMinutes()).padStart(2, '0');
-  const ss = String(vn.getSeconds()).padStart(2, '0');
-  return `${hh}:${mm}:${ss} (UTC+7)`;
-}
-
-const LiveUtcPlus7Clock = React.memo(function LiveUtcPlus7Clock() {
-  const tokens = useSemanticTokens();
-  const [clockText, setClockText] = useState<string>(() =>
-    formatUtcPlus7Time(new Date())
-  );
-
-  useEffect(() => {
-    setClockText(formatUtcPlus7Time(new Date()));
-    const timer = setInterval(() => {
-      setClockText(formatUtcPlus7Time(new Date()));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  return (
-    <Text
-      style={[
-        typeScale.caption,
-        tabularNumsStyle,
-        { color: tokens.textSecondary, fontWeight: '600' },
-      ]}
-      numberOfLines={1}
-      maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-    >
-      {clockText}
-    </Text>
-  );
-});
 
 export default function AnalysisAndSignalsTabScreen() {
   const router = useRouter();
@@ -131,6 +70,7 @@ export default function AnalysisAndSignalsTabScreen() {
   const toast = useToast();
 
   const selectedSymbol = useFinPulseMockStore((s) => s.selectedSymbol);
+  const sessionPhase = useFinPulseMockStore((s) => s.sessionPhase);
   const tickers = useFinPulseMockStore((s) => s.tickers);
   const tradesBySymbol = useFinPulseMockStore((s) => s.tradesBySymbol);
   const signals = useFinPulseMockStore((s) => s.signals);
@@ -138,9 +78,17 @@ export default function AnalysisAndSignalsTabScreen() {
   const corporateEvents = useFinPulseMockStore((s) => s.corporateEvents);
   const rightsIssues = useFinPulseMockStore((s) => s.rightsIssues);
   const notifications = useFinPulseMockStore((s) => s.notifications);
+  const chartTimeframe = useFinPulseMockStore((s) => s.chartTimeframe);
+  const chartIndicatorsBySymbol = useFinPulseMockStore(
+    (s) => s.chartIndicatorsBySymbol
+  );
 
   const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
   const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
+  const setChartTimeframe = useFinPulseMockStore((s) => s.setChartTimeframe);
+  const toggleChartIndicator = useFinPulseMockStore(
+    (s) => s.toggleChartIndicator
+  );
   const handleOpenChart = (symbol: string) => {
     selectSymbol(symbol);
     openChartSymbol(symbol);
@@ -158,44 +106,7 @@ export default function AnalysisAndSignalsTabScreen() {
     (s) => s.registerRightsIssue
   );
 
-  const [chartType, setChartType] = useState<'CANDLE' | 'AREA'>('CANDLE');
-  const [timeframe, setTimeframe] = useState<string>('1D');
-  const [rangeMode, setRangeMode] = useState<'PRESET' | 'CUSTOM'>('PRESET');
-  const [customRange, setCustomRange] = useState<DateTimeRangeValue>(() => {
-    const now = new Date();
-    return {
-      start: new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() - 14,
-        0,
-        0,
-        0,
-        0
-      ),
-      end: new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59,
-        999
-      ),
-    };
-  });
-  const [rangeDropdownOpen, setRangeDropdownOpen] = useState(false);
-  const todayMaxDate = useMemo(() => {
-    const d = new Date();
-    d.setHours(23, 59, 59, 999);
-    return d;
-  }, []);
-  const [activeIndicators, setActiveIndicators] = useState<
-    TechnicalIndicatorKey[]
-  >(['MA']);
-  const [drawingsBySymbol, setDrawingsBySymbol] = useState<
-    Record<string, ChartDrawingItem[]>
-  >({});
+  const [showAiMarkers, setShowAiMarkers] = useState(false);
   const [orderBookLevels, setOrderBookLevels] = useState<3 | 10>(3);
   const [finPeriodMode, setFinPeriodMode] = useState<'quarter' | 'annual'>(
     'quarter'
@@ -218,30 +129,61 @@ export default function AnalysisAndSignalsTabScreen() {
   const floorPrice = Number(activeTicker?.floorPrice ?? currentPrice);
   const volumeNum = Number(activeTicker?.volume ?? 0);
 
-  const candles = useMemo(() => {
-    if (rangeMode === 'CUSTOM') {
-      return getMockOhlcvBarsForRange({
-        symbol: activeTicker.symbol,
-        fallbackPrice: currentPrice,
+  const activeIndicators =
+    chartIndicatorsBySymbol[activeTicker.symbol] ?? ['MA'];
+
+  // Keep base OHLCV bars stable per (symbol, timeframe) so live price updates use series.update()
+  const seedBarPriceRef = useRef(currentPrice);
+  useEffect(() => {
+    seedBarPriceRef.current = currentPrice;
+  }, [activeTicker.symbol, chartTimeframe]);
+
+  const candles = useMemo(
+    () =>
+      getMockOhlcvBarsForTimeframe(
+        activeTicker.symbol,
+        seedBarPriceRef.current,
         exchange,
-        fromDate: customRange.start,
-        toDate: customRange.end,
-      });
-    }
-    return getMockOhlcvBarsForTimeframe(
-      activeTicker.symbol,
-      currentPrice,
-      exchange,
-      timeframe
-    );
-  }, [
-    activeTicker.symbol,
-    currentPrice,
-    exchange,
-    rangeMode,
-    customRange,
-    timeframe,
-  ]);
+        chartTimeframe
+      ),
+    [activeTicker.symbol, exchange, chartTimeframe]
+  );
+
+  const latestTick = useMemo<CandleDatum | null>(() => {
+    const last = candles[candles.length - 1];
+    if (!last) return null;
+    return {
+      time: last.time,
+      open: last.open,
+      high: Math.max(last.high, currentPrice),
+      low: Math.min(last.low, currentPrice),
+      close: currentPrice,
+      volume: Math.max(last.volume, volumeNum > 0 ? volumeNum : last.volume),
+      isComplete: false,
+    };
+  }, [candles, currentPrice, volumeNum]);
+
+  const aiMarkers = useMemo<ChartMarkerItem[]>(() => {
+    if (candles.length < 10) return [];
+    const len = candles.length;
+    return [
+      {
+        time: candles[Math.max(1, len - 18)].time,
+        side: 'BUY',
+        text: 'AI MUA',
+      },
+      {
+        time: candles[Math.max(2, len - 10)].time,
+        side: 'SELL',
+        text: 'AI BÁN',
+      },
+      {
+        time: candles[Math.max(3, len - 4)].time,
+        side: 'BUY',
+        text: 'AI MUA',
+      },
+    ];
+  }, [candles]);
 
   const orderBook = useMemo(
     () =>
@@ -320,9 +262,19 @@ export default function AnalysisAndSignalsTabScreen() {
   };
 
   const toggleIndicator = (ind: TechnicalIndicatorKey) => {
-    setActiveIndicators((prev) =>
-      prev.includes(ind) ? prev.filter((x) => x !== ind) : [...prev, ind]
-    );
+    toggleChartIndicator(activeTicker.symbol, ind);
+  };
+
+  const handleExpandFullscreenChart = () => {
+    openChartSymbol(activeTicker.symbol);
+    router.push({
+      pathname: '/chart/[symbol]',
+      params: {
+        symbol: activeTicker.symbol,
+        timeframe: chartTimeframe,
+        indicators: activeIndicators.join(','),
+      },
+    });
   };
 
   const sectionDividerBg =
@@ -545,120 +497,29 @@ export default function AnalysisAndSignalsTabScreen() {
 
         {renderSectionDivider()}
 
-        {/* Section 2: Biểu đồ kỹ thuật (trực tiếp trên nền chính, không card bọc) */}
+        {/* Section 2: Biểu đồ kỹ thuật Phân tích (AnalysisCompactChart - không có thanh vẽ trái) */}
         <View style={styles.sectionBlock}>
-          <VStack className="gap-2.5">
-            <HStack className="items-center justify-between gap-2">
-              <Text
-                style={[
-                  typeScale.subtitle,
-                  { color: tokens.textPrimary, fontWeight: '800', flexShrink: 1 },
-                ]}
-                numberOfLines={1}
-              >
-                {`Biểu đồ kỹ thuật (${rangeMode === 'CUSTOM' ? 'Tùy chỉnh' : timeframe})`}
-              </Text>
-
-              <HStack className="gap-1.5">
-                {(
-                  [
-                    { id: 'CANDLE', label: 'Nến OHLCV' },
-                    { id: 'AREA', label: 'Đường giá' },
-                  ] as const
-                ).map((opt) => {
-                  const active = chartType === opt.id;
-                  return (
-                    <Pressable
-                      key={opt.id}
-                      onPress={() => setChartType(opt.id)}
-                      style={[
-                        styles.pillBtn,
-                        {
-                          backgroundColor: active
-                            ? tokens.brand
-                            : tokens.bgElevated,
-                          borderColor: active
-                            ? tokens.brand
-                            : tokens.borderSubtle,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          typeScale.micro,
-                          {
-                            color: active ? '#FFFFFF' : tokens.textSecondary,
-                            fontWeight: '700',
-                          },
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </HStack>
-            </HStack>
-
-            {/* Toolbar 1 hàng ngang: Dropdown Trigger (trái) + Live Clock UTC+7 (phải) */}
-            <HStack style={styles.chartToolbarRow}>
-              <Pressable
-                onPress={() => setRangeDropdownOpen(true)}
-                style={[
-                  styles.rangeDropdownTrigger,
-                  {
-                    backgroundColor: tokens.bgElevated,
-                    borderColor: rangeDropdownOpen
-                      ? tokens.brand
-                      : tokens.borderSubtle,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Chọn phạm vi thời gian biểu đồ"
-              >
-                <Text
-                  style={[
-                    typeScale.caption,
-                    tabularNumsStyle,
-                    { color: tokens.textPrimary, fontWeight: '700' },
-                  ]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-                >
-                  {rangeMode === 'CUSTOM'
-                    ? `${formatShortDateYY(customRange.start)} - ${formatShortDateYY(customRange.end)}`
-                    : `Phạm vi: ${timeframe}`}
-                </Text>
-                <ChevronDown size={15} color={tokens.textSecondary} />
-              </Pressable>
-
-              <LiveUtcPlus7Clock />
-            </HStack>
-
-            <WidgetErrorBoundary title="Biểu đồ đang gặp sự cố">
-              <CandlestickChart
-                bars={candles}
-                mode={chartType === 'CANDLE' ? 'candle' : 'line'}
-                showModeToggle={false}
-                referencePrice={refPrice}
-                height={250}
-                activeIndicators={activeIndicators}
-                drawings={drawingsBySymbol[activeTicker.symbol] ?? []}
-                onDrawingsChange={(nextDrawings) =>
-                  setDrawingsBySymbol((prev) => ({
-                    ...prev,
-                    [activeTicker.symbol]: nextDrawings,
-                  }))
-                }
-                variant="flat"
-              />
-            </WidgetErrorBoundary>
-
-            <IndicatorToolbar
+          <WidgetErrorBoundary title="Biểu đồ đang gặp sự cố">
+            <AnalysisCompactChart
+              symbol={activeTicker.symbol}
+              exchange={exchange}
+              sessionPhase={sessionPhase}
+              bars={candles}
+              latestTick={latestTick}
+              referencePrice={refPrice}
+              ceilPrice={ceilPrice}
+              floorPrice={floorPrice}
+              timeframe={chartTimeframe}
+              onSelectTimeframe={setChartTimeframe}
               activeIndicators={activeIndicators}
-              onToggle={toggleIndicator}
+              onToggleIndicator={toggleIndicator}
+              markers={aiMarkers}
+              showAiMarkers={showAiMarkers}
+              onToggleAiMarkers={setShowAiMarkers}
+              onExpandFullscreen={handleExpandFullscreenChart}
+              height={320}
             />
-          </VStack>
+          </WidgetErrorBoundary>
         </View>
 
         {renderSectionDivider()}
@@ -1018,197 +879,6 @@ export default function AnalysisAndSignalsTabScreen() {
         notificationsVisible={notificationsVisible}
         onCloseNotifications={() => setNotificationsVisible(false)}
       />
-
-      {/* Dropdown Bottom Sheet: Mốc nhanh + Khoảng ngày tùy chỉnh (DateTimeRangePicker) */}
-      <Actionsheet
-        isOpen={rangeDropdownOpen}
-        onClose={() => setRangeDropdownOpen(false)}
-      >
-        <ActionsheetBackdrop />
-        <ActionsheetContent
-          style={[
-            styles.rangeSheetContent,
-            {
-              backgroundColor: tokens.bgSurface,
-              borderTopColor: tokens.borderSubtle,
-            },
-          ]}
-        >
-          <ActionsheetDragIndicatorWrapper>
-            <ActionsheetDragIndicator
-              style={{ backgroundColor: tokens.borderStrong }}
-            />
-          </ActionsheetDragIndicatorWrapper>
-
-          <ActionsheetScrollView
-            style={styles.rangeSheetScroll}
-            showsVerticalScrollIndicator={false}
-          >
-            <VStack className="w-full gap-3 pb-4">
-              <Heading
-                size="md"
-                style={{ color: tokens.textPrimary, fontWeight: '800' }}
-              >
-                Khung & phạm vi thời gian
-              </Heading>
-
-              {/* Phần 1 — Mốc nhanh (2 nhóm, lưới 4 cột x 2 hàng, so sánh === phân biệt hoa/thường) */}
-              <VStack className="gap-2">
-                <Text
-                  style={[
-                    typeScale.micro,
-                    { color: tokens.textMuted, fontWeight: '700' },
-                  ]}
-                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                >
-                  TRONG PHIÊN
-                </Text>
-                <HStack className="gap-2">
-                  {INTRADAY_TIMEFRAMES.map((tf) => {
-                    const active =
-                      rangeMode === 'PRESET' && timeframe === tf;
-                    return (
-                      <Pressable
-                        key={tf}
-                        onPress={() => {
-                          setTimeframe(tf);
-                          setRangeMode('PRESET');
-                          setRangeDropdownOpen(false);
-                        }}
-                        style={[
-                          styles.presetGridBtn,
-                          {
-                            backgroundColor: active
-                              ? tokens.brandSoft
-                              : tokens.bgElevated,
-                            borderColor: active
-                              ? tokens.brand
-                              : tokens.borderSubtle,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            typeScale.caption,
-                            {
-                              color: active
-                                ? tokens.brand
-                                : tokens.textPrimary,
-                              fontWeight: active ? '800' : '600',
-                            },
-                          ]}
-                          maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                        >
-                          {tf}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </HStack>
-
-                <Text
-                  style={[
-                    typeScale.micro,
-                    {
-                      color: tokens.textMuted,
-                      fontWeight: '700',
-                      marginTop: spacing.xs,
-                    },
-                  ]}
-                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                >
-                  DÀI HẠN
-                </Text>
-                <HStack className="gap-2">
-                  {LONGTERM_TIMEFRAMES.map((tf) => {
-                    const active =
-                      rangeMode === 'PRESET' && timeframe === tf;
-                    return (
-                      <Pressable
-                        key={tf}
-                        onPress={() => {
-                          setTimeframe(tf);
-                          setRangeMode('PRESET');
-                          setRangeDropdownOpen(false);
-                        }}
-                        style={[
-                          styles.presetGridBtn,
-                          {
-                            backgroundColor: active
-                              ? tokens.brandSoft
-                              : tokens.bgElevated,
-                            borderColor: active
-                              ? tokens.brand
-                              : tokens.borderSubtle,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            typeScale.caption,
-                            {
-                              color: active
-                                ? tokens.brand
-                                : tokens.textPrimary,
-                              fontWeight: active ? '800' : '600',
-                            },
-                          ]}
-                          maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                        >
-                          {tf}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </HStack>
-              </VStack>
-
-              <Divider style={{ backgroundColor: tokens.borderSubtle }} />
-
-              {/* Phần 2 — Chọn khoảng ngày tùy chỉnh qua DateTimeRangePicker */}
-              <VStack className="gap-2">
-                <HStack className="items-center justify-between">
-                  <Text
-                    style={[
-                      typeScale.caption,
-                      { color: tokens.textPrimary, fontWeight: '800' },
-                    ]}
-                    maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                  >
-                    Chọn khoảng ngày tùy chỉnh
-                  </Text>
-                  <Text
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.textMuted, fontWeight: '600' },
-                    ]}
-                  >
-                    DD/MM/YYYY
-                  </Text>
-                </HStack>
-
-                <DateTimeRangePicker
-                  inline
-                  value={customRange}
-                  startLabel="Từ ngày"
-                  endLabel="Đến ngày"
-                  includeTime={false}
-                  maxDate={todayMaxDate}
-                  allowInvalidDraft
-                  showPresets={false}
-                  showHeader={false}
-                  showCancelButton={false}
-                  onChange={(picked) => {
-                    setCustomRange(picked);
-                    setRangeMode('CUSTOM');
-                    setRangeDropdownOpen(false);
-                  }}
-                />
-              </VStack>
-            </VStack>
-          </ActionsheetScrollView>
-        </ActionsheetContent>
-      </Actionsheet>
     </SafeAreaView>
   );
 }
@@ -1306,38 +976,6 @@ const styles = StyleSheet.create({
     minHeight: touchTarget.minHeight,
     paddingHorizontal: spacing.md,
     borderRadius: radius.full,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chartToolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  rangeDropdownTrigger: {
-    minHeight: 38,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 1,
-  },
-  rangeSheetContent: {
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    maxHeight: '90%',
-  },
-  rangeSheetScroll: {
-    width: '100%',
-  },
-  presetGridBtn: {
-    flex: 1,
-    minHeight: 38,
-    borderRadius: radius.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

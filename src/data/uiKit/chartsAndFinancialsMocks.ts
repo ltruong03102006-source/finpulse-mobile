@@ -405,6 +405,7 @@ export function getMockOhlcvBarsForTimeframe(
       return base.slice(-24);
     case '15m':
       return base.slice(-30);
+    case '1h':
     case '1H':
       return base.slice(-40);
     case 'W':

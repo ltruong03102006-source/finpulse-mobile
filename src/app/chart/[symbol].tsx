@@ -37,7 +37,10 @@ function resolveCanonicalSymbol(
 export default function FullScreenChartRouteScreen() {
   const router = useRouter();
   const tokens = useSemanticTokens();
-  const params = useLocalSearchParams<{ symbol?: string }>();
+  const params = useLocalSearchParams<{
+    symbol?: string;
+    timeframe?: string;
+  }>();
 
   const tickers = useFinPulseMockStore((s) => s.tickers);
   const sessionPhase = useFinPulseMockStore((s) => s.sessionPhase);
@@ -81,7 +84,10 @@ export default function FullScreenChartRouteScreen() {
   useEffect(() => {
     setActiveSymbol(routeSymbol);
     openChartSymbol(routeSymbol);
-  }, [routeSymbol, openChartSymbol]);
+    if (params.timeframe) {
+      setChartTimeframe(params.timeframe);
+    }
+  }, [routeSymbol, openChartSymbol, params.timeframe, setChartTimeframe]);
 
   const activeTicker = useMemo(
     () => tickers.find((t) => t.symbol === activeSymbol) ?? tickers[0],
