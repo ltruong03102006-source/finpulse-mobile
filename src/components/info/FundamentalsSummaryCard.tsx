@@ -81,6 +81,7 @@ export interface FundamentalsSummaryCardProps {
   onChangePeriodType: (periodType: 'quarter' | 'annual') => void;
   isLoading?: boolean;
   error?: string | null;
+  variant?: 'card' | 'flat';
   onRetry?: () => void;
 }
 
@@ -93,10 +94,12 @@ export function FundamentalsSummaryCard({
   onChangePeriodType,
   isLoading = false,
   error = null,
+  variant = 'card',
   onRetry,
 }: FundamentalsSummaryCardProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
+  const isFlat = variant === 'flat';
 
   const maxRevenue = useMemo(() => {
     let max = 1;
@@ -109,17 +112,8 @@ export function FundamentalsSummaryCard({
     return max;
   }, [periods]);
 
-  return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <VStack className="gap-3">
+  const body = (
+    <VStack className="gap-3">
         <HStack className="items-center justify-between gap-2">
           <Text
             style={[
@@ -195,8 +189,8 @@ export function FundamentalsSummaryCard({
             description={`Không có chỉ tiêu tài chính cho kỳ ${periodType === 'quarter' ? 'Quý' : 'Năm'}.`}
           />
         ) : (
-          <VStack className="gap-2.5">
-            {periods.map((item) => {
+          <VStack className={isFlat ? 'gap-0' : 'gap-2.5'}>
+            {periods.map((item, idx) => {
               const revNum = Number(item.revenue ?? 0);
               const incNum = Number(item.netIncome ?? 0);
               const revPct = Math.max(
@@ -212,11 +206,19 @@ export function FundamentalsSummaryCard({
                 <Box
                   key={item.fiscalPeriod}
                   style={[
-                    styles.periodBox,
-                    {
-                      backgroundColor: tokens.bgElevated,
-                      borderColor: tokens.borderSubtle,
-                    },
+                    isFlat ? styles.flatPeriodRow : styles.periodBox,
+                    isFlat
+                      ? {
+                          borderBottomWidth:
+                            idx < periods.length - 1
+                              ? StyleSheet.hairlineWidth
+                              : 0,
+                          borderBottomColor: tokens.borderSubtle,
+                        }
+                      : {
+                          backgroundColor: tokens.bgElevated,
+                          borderColor: tokens.borderSubtle,
+                        },
                   ]}
                 >
                   <HStack className="items-center justify-between mb-1">
@@ -260,7 +262,9 @@ export function FundamentalsSummaryCard({
                     style={{
                       height: 6,
                       borderRadius: radius.full,
-                      backgroundColor: tokens.bgSurface,
+                      backgroundColor: isFlat
+                        ? tokens.bgElevated
+                        : tokens.bgSurface,
                     }}
                   >
                     <ProgressFilledTrack
@@ -294,7 +298,9 @@ export function FundamentalsSummaryCard({
                     style={{
                       height: 6,
                       borderRadius: radius.full,
-                      backgroundColor: tokens.bgSurface,
+                      backgroundColor: isFlat
+                        ? tokens.bgElevated
+                        : tokens.bgSurface,
                     }}
                   >
                     <ProgressFilledTrack
@@ -309,7 +315,24 @@ export function FundamentalsSummaryCard({
             })}
           </VStack>
         )}
-      </VStack>
+    </VStack>
+  );
+
+  if (isFlat) {
+    return body;
+  }
+
+  return (
+    <Card
+      style={[
+        styles.card,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: tokens.borderSubtle,
+        },
+      ]}
+    >
+      {body}
     </Card>
   );
 }
@@ -337,6 +360,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     padding: spacing.md,
+    gap: 6,
+  },
+  flatPeriodRow: {
+    paddingVertical: spacing.sm + 2,
     gap: 6,
   },
 });

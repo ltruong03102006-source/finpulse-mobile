@@ -29,6 +29,7 @@ export type { CorporateCalendarEvent, CorporateEventKind };
 export interface CorporateActionCalendarProps {
   events: CorporateCalendarEvent[];
   monthLabel?: string;
+  variant?: 'card' | 'flat';
   onSelectSymbol?: (symbol: string) => void;
 }
 
@@ -47,11 +48,13 @@ const KIND_META: Record<
 export function CorporateActionCalendar({
   events,
   monthLabel = 'Lịch sự kiện doanh nghiệp',
+  variant = 'card',
   onSelectSymbol,
 }: CorporateActionCalendarProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
   const [filter, setFilter] = useState<'ALL' | CorporateEventKind>('ALL');
+  const isFlat = variant === 'flat';
 
   const filtered = useMemo(() => {
     const base =
@@ -65,17 +68,8 @@ export function CorporateActionCalendar({
     return { fg: tokens.brand, bg: tokens.brandSoft };
   };
 
-  return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <VStack className="gap-3">
+  const body = (
+    <VStack className="gap-3">
         <HStack className="items-center gap-2">
           <Calendar size={18} color={tokens.brand} />
           <Text
@@ -135,8 +129,8 @@ export function CorporateActionCalendar({
             description="Chưa ghi nhận lịch GDKHQ, cổ tức hay ĐHĐCĐ phù hợp."
           />
         ) : (
-          <VStack className="gap-2">
-            {filtered.map((ev) => {
+          <VStack className={isFlat ? 'gap-0' : 'gap-2'}>
+            {filtered.map((ev, idx) => {
               const meta = KIND_META[ev.kind];
               const col = badgeColors(meta.tone);
               return (
@@ -144,20 +138,30 @@ export function CorporateActionCalendar({
                   key={ev.id}
                   onPress={() => onSelectSymbol?.(ev.symbol)}
                   style={[
-                    styles.eventRow,
-                    {
-                      backgroundColor: tokens.bgElevated,
-                      borderColor: tokens.borderSubtle,
-                    },
+                    isFlat ? styles.flatEventRow : styles.eventRow,
+                    isFlat
+                      ? {
+                          borderBottomWidth:
+                            idx < filtered.length - 1
+                              ? StyleSheet.hairlineWidth
+                              : 0,
+                          borderBottomColor: tokens.borderSubtle,
+                        }
+                      : {
+                          backgroundColor: tokens.bgElevated,
+                          borderColor: tokens.borderSubtle,
+                        },
                   ]}
                 >
                   <Box
                     style={[
-                      styles.dateBox,
-                      {
-                        backgroundColor: tokens.bgSurface,
-                        borderColor: tokens.borderSubtle,
-                      },
+                      isFlat ? styles.flatDateBox : styles.dateBox,
+                      isFlat
+                        ? { borderRightColor: tokens.borderSubtle }
+                        : {
+                            backgroundColor: tokens.bgSurface,
+                            borderColor: tokens.borderSubtle,
+                          },
                     ]}
                   >
                     <Text
@@ -247,7 +251,24 @@ export function CorporateActionCalendar({
             })}
           </VStack>
         )}
-      </VStack>
+    </VStack>
+  );
+
+  if (isFlat) {
+    return body;
+  }
+
+  return (
+    <Card
+      style={[
+        styles.card,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: tokens.borderSubtle,
+        },
+      ]}
+    >
+      {body}
     </Card>
   );
 }
@@ -274,12 +295,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
+  flatEventRow: {
+    paddingVertical: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
   dateBox: {
     width: 78,
     paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.xs,
     borderRadius: radius.sm,
     borderWidth: 1,
+    alignItems: 'center',
+  },
+  flatDateBox: {
+    width: 78,
+    paddingRight: spacing.md,
+    borderRightWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
   },
 });

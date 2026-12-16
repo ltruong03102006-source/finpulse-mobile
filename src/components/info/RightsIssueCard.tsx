@@ -39,6 +39,7 @@ import {
 
 export interface RightsIssueCardProps {
   item: RightsIssueItem;
+  variant?: 'card' | 'flat';
   onConfirmRegister: (itemId: string, quantity: number) => void;
 }
 
@@ -47,6 +48,7 @@ export interface RightsIssueCardProps {
  */
 export function RightsIssueCard({
   item,
+  variant = 'card',
   onConfirmRegister,
 }: RightsIssueCardProps) {
   const tokens = useSemanticTokens();
@@ -67,17 +69,8 @@ export function RightsIssueCard({
         ? { label: 'Hết hạn', fg: marketColors.neutral, bg: marketColors.neutralBg }
         : { label: 'Đang mở', fg: tokens.brand, bg: tokens.brandSoft };
 
-  return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <VStack className="gap-3">
+  const body = (
+    <VStack className="gap-3">
         <HStack className="items-center justify-between gap-2">
           <HStack className="items-center gap-2">
             <FileCheck2 size={17} color={tokens.brand} />
@@ -189,7 +182,26 @@ export function RightsIssueCard({
             </ButtonText>
           </Button>
         ) : null}
-      </VStack>
+    </VStack>
+  );
+
+  return (
+    <>
+      {variant === 'flat' ? (
+        <VStack style={styles.flatWrap}>{body}</VStack>
+      ) : (
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          {body}
+        </Card>
+      )}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)}>
         <ModalBackdrop />
@@ -301,7 +313,7 @@ export function RightsIssueCard({
           </ModalFooter>
         </ModalContent>
       </Modal>
-    </Card>
+    </>
   );
 }
 
@@ -310,5 +322,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.xl,
     padding: spacing.lg,
+  },
+  flatWrap: {
+    paddingVertical: spacing.md,
   },
 });

@@ -15,6 +15,7 @@ import { extractShortTicker } from '../utils/format';
 
 export interface NewsTickerCardProps {
   article: NewsItem;
+  variant?: 'card' | 'flat';
   onPressArticle?: (article: NewsItem) => void;
   onPressSymbol?: (symbol: string) => void;
 }
@@ -24,23 +25,14 @@ export interface NewsTickerCardProps {
  */
 export function NewsTickerCard({
   article,
+  variant = 'card',
   onPressArticle,
   onPressSymbol,
 }: NewsTickerCardProps) {
   const tokens = useSemanticTokens();
 
-  return (
-    <Pressable onPress={() => onPressArticle?.(article)}>
-      <Card
-        style={[
-          styles.card,
-          {
-            backgroundColor: tokens.bgSurface,
-            borderColor: tokens.borderSubtle,
-          },
-        ]}
-      >
-        <VStack className="gap-2">
+  const inner = (
+    <VStack className="gap-2">
           <HStack className="items-center justify-between gap-2">
             <HStack className="items-center gap-1.5">
               <Newspaper size={14} color={tokens.brand} />
@@ -118,8 +110,26 @@ export function NewsTickerCard({
               ))}
             </HStack>
           ) : null}
-        </VStack>
-      </Card>
+    </VStack>
+  );
+
+  return (
+    <Pressable onPress={() => onPressArticle?.(article)}>
+      {variant === 'flat' ? (
+        <VStack style={styles.flatWrap}>{inner}</VStack>
+      ) : (
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          {inner}
+        </Card>
+      )}
     </Pressable>
   );
 }
@@ -129,6 +139,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.md,
+  },
+  flatWrap: {
+    paddingVertical: spacing.md,
   },
   symbolChip: {
     minHeight: touchTarget.minHeight,

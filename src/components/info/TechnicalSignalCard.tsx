@@ -12,12 +12,18 @@ import { ExchangeTag, SignalTag } from '../atoms/SignalTag';
 import { SymbolAvatar } from '../atoms/SymbolAvatar';
 import { useMarketColors } from '../theme/marketColors';
 import { radius, spacing, touchTarget, useSemanticTokens } from '../theme/tokens';
-import { TEXT_FONT_MULTIPLIER, typeScale } from '../theme/typography';
+import {
+  NUMERIC_FONT_MULTIPLIER,
+  TEXT_FONT_MULTIPLIER,
+  tabularNumsStyle,
+  typeScale,
+} from '../theme/typography';
 import type { TechnicalSignalCardData } from '../types/uiModels';
 import { extractShortTicker, formatStockPrice } from '../utils/format';
 
 export interface TechnicalSignalCardProps {
   data: TechnicalSignalCardData;
+  variant?: 'card' | 'flat';
   onPress?: () => void;
 }
 
@@ -27,6 +33,7 @@ export interface TechnicalSignalCardProps {
  */
 export function TechnicalSignalCard({
   data,
+  variant = 'card',
   onPress,
 }: TechnicalSignalCardProps) {
   const tokens = useSemanticTokens();
@@ -44,17 +51,105 @@ export function TechnicalSignalCard({
       ? tokens.brand
       : tokens.textPrimary;
 
-  const cardBody = (
-    <Card
+  const isFlat = variant === 'flat';
+
+  const metricsRow = isFlat ? (
+    <HStack
       style={[
-        styles.card,
+        styles.flatMetricsRow,
         {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
+          borderTopColor: tokens.borderSubtle,
+          borderBottomColor: tokens.borderSubtle,
         },
       ]}
     >
-      <VStack className="gap-3">
+      {[
+        {
+          key: 'ma20',
+          label: 'MA20',
+          value:
+            data.ma20 !== null ? formatStockPrice(Math.round(data.ma20)) : '--',
+          color: tokens.textPrimary,
+        },
+        {
+          key: 'rsi14',
+          label: 'RSI (14)',
+          value: data.rsi14 !== null ? data.rsi14.toFixed(1) : '--',
+          color: rsiColor,
+        },
+        {
+          key: 'volRatio',
+          label: 'KL / TB20',
+          value:
+            data.volumeRatio !== null ? `${data.volumeRatio.toFixed(2)}x` : '--',
+          color: volColor,
+        },
+      ].map((m, idx) => (
+        <VStack
+          key={m.key}
+          style={[
+            styles.flatMetricCol,
+            idx > 0
+              ? {
+                  borderLeftWidth: StyleSheet.hairlineWidth,
+                  borderLeftColor: tokens.borderSubtle,
+                  paddingLeft: spacing.sm,
+                }
+              : undefined,
+          ]}
+        >
+          <Text
+            style={[typeScale.micro, { color: tokens.textMuted, fontWeight: '600' }]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+          >
+            {m.label}
+          </Text>
+          <Text
+            style={[
+              typeScale.bodySmall,
+              tabularNumsStyle,
+              { color: m.color, fontWeight: '800' },
+            ]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+          >
+            {m.value}
+          </Text>
+        </VStack>
+      ))}
+    </HStack>
+  ) : (
+    <HStack className="gap-2">
+      <VStack className="flex-1">
+        <MetricTile
+          label="MA20"
+          value={
+            data.ma20 !== null ? formatStockPrice(Math.round(data.ma20)) : '--'
+          }
+        />
+      </VStack>
+      <VStack className="flex-1">
+        <MetricTile
+          label="RSI (14)"
+          value={data.rsi14 !== null ? data.rsi14.toFixed(1) : '--'}
+          valueColor={rsiColor}
+        />
+      </VStack>
+      <VStack className="flex-1">
+        <MetricTile
+          label="KL / TB20"
+          value={
+            data.volumeRatio !== null ? `${data.volumeRatio.toFixed(2)}x` : '--'
+          }
+          valueColor={volColor}
+        />
+      </VStack>
+    </HStack>
+  );
+
+  const innerContent = (
+    <VStack className="gap-3">
         <HStack className="items-center justify-between gap-2">
           {data.symbol ? (
             <HStack className="items-center gap-2.5 flex-1">
@@ -110,36 +205,7 @@ export function TechnicalSignalCard({
           <SignalTag action={data.action} size="md" />
         </HStack>
 
-        <HStack className="gap-2">
-          <VStack className="flex-1">
-            <MetricTile
-              label="MA20"
-              value={
-                data.ma20 !== null
-                  ? formatStockPrice(Math.round(data.ma20))
-                  : '--'
-              }
-            />
-          </VStack>
-          <VStack className="flex-1">
-            <MetricTile
-              label="RSI (14)"
-              value={data.rsi14 !== null ? data.rsi14.toFixed(1) : '--'}
-              valueColor={rsiColor}
-            />
-          </VStack>
-          <VStack className="flex-1">
-            <MetricTile
-              label="KL / TB20"
-              value={
-                data.volumeRatio !== null
-                  ? `${data.volumeRatio.toFixed(2)}x`
-                  : '--'
-              }
-              valueColor={volColor}
-            />
-          </VStack>
-        </HStack>
+        {metricsRow}
 
         <VStack className="gap-1">
           {data.reasons.map((reason, idx) => (
@@ -153,6 +219,21 @@ export function TechnicalSignalCard({
           ))}
         </VStack>
       </VStack>
+  );
+
+  const cardBody = isFlat ? (
+    <VStack style={styles.flatWrap}>{innerContent}</VStack>
+  ) : (
+    <Card
+      style={[
+        styles.card,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: tokens.borderSubtle,
+        },
+      ]}
+    >
+      {innerContent}
     </Card>
   );
 
@@ -171,5 +252,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.xl,
     padding: spacing.lg,
+  },
+  flatWrap: {
+    paddingVertical: spacing.md,
+  },
+  flatMetricsRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+  },
+  flatMetricCol: {
+    flex: 1,
+    gap: 2,
   },
 });

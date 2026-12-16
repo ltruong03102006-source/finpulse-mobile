@@ -28,6 +28,7 @@ import {
 
 export interface CorporateActionCardProps {
   item: CorporateActionCardData;
+  variant?: 'card' | 'flat';
   onPressSymbol?: (symbol: string) => void;
 }
 
@@ -36,6 +37,7 @@ export interface CorporateActionCardProps {
  */
 export function CorporateActionCard({
   item,
+  variant = 'card',
   onPressSymbol,
 }: CorporateActionCardProps) {
   const tokens = useSemanticTokens();
@@ -52,21 +54,8 @@ export function CorporateActionCard({
       ? 'Cổ phiếu thưởng'
       : 'Sự kiện doanh nghiệp';
 
-  return (
-    <Pressable
-      onPress={() => onPressSymbol?.(item.symbol)}
-      style={{ minHeight: touchTarget.minHeight }}
-    >
-      <Card
-        style={[
-          styles.card,
-          {
-            backgroundColor: tokens.bgSurface,
-            borderColor: tokens.borderSubtle,
-          },
-        ]}
-      >
-        <VStack className="gap-2.5">
+  const inner = (
+    <VStack className="gap-2.5">
           <HStack className="items-center justify-between gap-2">
             <HStack className="items-center gap-2">
               <Box
@@ -221,8 +210,29 @@ export function CorporateActionCard({
               </Text>
             </VStack>
           </HStack>
-        </VStack>
-      </Card>
+    </VStack>
+  );
+
+  return (
+    <Pressable
+      onPress={() => onPressSymbol?.(item.symbol)}
+      style={{ minHeight: touchTarget.minHeight }}
+    >
+      {variant === 'flat' ? (
+        <VStack style={styles.flatWrap}>{inner}</VStack>
+      ) : (
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          {inner}
+        </Card>
+      )}
     </Pressable>
   );
 }
@@ -232,6 +242,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.xl,
     padding: spacing.lg,
+  },
+  flatWrap: {
+    paddingVertical: spacing.md,
   },
   iconBox: {
     width: 30,
