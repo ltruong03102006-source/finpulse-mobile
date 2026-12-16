@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import {
   BellRing,
   CheckCircle2,
@@ -5,6 +6,7 @@ import {
   EyeOff,
   FileCheck2,
   Fingerprint,
+  LogIn,
   LogOut,
   Megaphone,
   Moon,
@@ -12,6 +14,7 @@ import {
   Send,
   Shield,
   Sun,
+  UserCheck,
   Wrench,
   X,
 } from 'lucide-react-native';
@@ -53,6 +56,7 @@ import {
   SubAccountSwitcher,
   WarrantSpecsTable,
   YieldCalculatorSlider,
+  formatVnPhoneDisplay,
   radius,
   requestOptionalPushPermissionSafe,
   spacing,
@@ -138,6 +142,7 @@ const SAMPLE_PUSH_NOTIFICATIONS: PushNotificationPayload[] = [
 ];
 
 export default function AccountAndMoreTabScreen() {
+  const router = useRouter();
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
   const toast = useToast();
@@ -173,6 +178,9 @@ export default function AccountAndMoreTabScreen() {
   const warrants = useFinPulseMockStore((s) => s.warrants);
   const sipSubscriptions = useFinPulseMockStore((s) => s.sipSubscriptions);
   const ekyc = useFinPulseMockStore((s) => s.ekyc);
+  const currentUser = useFinPulseMockStore((s) => s.currentUser);
+  const isAuthenticated = useFinPulseMockStore((s) => s.isAuthenticated);
+  const logoutAuth = useFinPulseMockStore((s) => s.logoutAuth);
 
   const setActiveSubAccount = useFinPulseMockStore(
     (s) => s.setActiveSubAccount
@@ -493,7 +501,14 @@ export default function AccountAndMoreTabScreen() {
                     { color: tokens.brand, fontWeight: '800' },
                   ]}
                 >
-                  MQ
+                  {isAuthenticated && currentUser
+                    ? currentUser.fullName
+                        .trim()
+                        .split(/\s+/)
+                        .slice(-2)
+                        .map((w) => w[0]?.toUpperCase() ?? '')
+                        .join('') || 'FP'
+                    : 'MQ'}
                 </Text>
               </View>
 
@@ -506,13 +521,17 @@ export default function AccountAndMoreTabScreen() {
                     ]}
                     numberOfLines={1}
                   >
-                    {accountSummary?.accountName ?? 'Nguyễn Minh Quân'}
+                    {isAuthenticated && currentUser
+                      ? currentUser.fullName
+                      : accountSummary?.accountName ?? 'Nguyễn Minh Quân'}
                   </Text>
                   <Badge
                     style={{
-                      backgroundColor: ekyc.contractSigned
+                      backgroundColor: isAuthenticated
                         ? marketColors.upBg
-                        : tokens.brandSoft,
+                        : ekyc.contractSigned
+                          ? marketColors.upBg
+                          : tokens.brandSoft,
                       borderRadius: radius.full,
                       paddingHorizontal: 8,
                       paddingVertical: 1,
@@ -522,15 +541,21 @@ export default function AccountAndMoreTabScreen() {
                       style={[
                         typeScale.micro,
                         {
-                          color: ekyc.contractSigned
+                          color: isAuthenticated
                             ? marketColors.up
-                            : tokens.brand,
+                            : ekyc.contractSigned
+                              ? marketColors.up
+                              : tokens.brand,
                           fontWeight: '700',
                           textTransform: 'none',
                         },
                       ]}
                     >
-                      {ekyc.contractSigned ? 'Đã định danh' : 'FinPulse Pro'}
+                      {isAuthenticated
+                        ? 'Đã đăng nhập'
+                        : ekyc.contractSigned
+                          ? 'Đã định danh'
+                          : 'Chế độ thử nghiệm'}
                     </BadgeText>
                   </Badge>
                 </HStack>
@@ -543,7 +568,9 @@ export default function AccountAndMoreTabScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {`Số TK 058C884201 · Tiểu khoản ${activeSub.code}`}
+                  {isAuthenticated && currentUser
+                    ? `SĐT ${formatVnPhoneDisplay(currentUser.phone)} · Tiểu khoản ${activeSub.code}`
+                    : `Số TK 058C884201 · Tiểu khoản ${activeSub.code}`}
                 </Text>
               </VStack>
             </HStack>
@@ -554,6 +581,51 @@ export default function AccountAndMoreTabScreen() {
                 { backgroundColor: tokens.borderSubtle },
               ]}
             />
+
+            {renderSettingsRow({
+              icon: isAuthenticated ? (
+                <UserCheck size={18} color={marketColors.up} />
+              ) : (
+                <LogIn size={18} color={tokens.brand} />
+              ),
+              iconBg: isAuthenticated ? marketColors.upBg : tokens.brandSoft,
+              title: 'Mở màn hình Đăng nhập / Đăng ký',
+              subtitle: isAuthenticated && currentUser
+                ? `Đang đăng nhập: ${currentUser.fullName} (${formatVnPhoneDisplay(currentUser.phone)})`
+                : 'Chưa đăng nhập · Chạm để kiểm thử SĐT + OTP',
+              onPress: () => router.push('/auth'),
+              showDivider: true,
+              right: (
+                <HStack className="items-center gap-2">
+                  <Badge
+                    style={{
+                      backgroundColor: isAuthenticated
+                        ? marketColors.upBg
+                        : tokens.brandSoft,
+                      borderRadius: radius.full,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <BadgeText
+                      style={[
+                        typeScale.micro,
+                        {
+                          color: isAuthenticated
+                            ? marketColors.up
+                            : tokens.brand,
+                          fontWeight: '700',
+                          textTransform: 'none',
+                        },
+                      ]}
+                    >
+                      {isAuthenticated ? 'Đang hoạt động' : 'Mở ngay'}
+                    </BadgeText>
+                  </Badge>
+                  <ChevronRight size={18} color={tokens.textMuted} />
+                </HStack>
+              ),
+            })}
 
             <SubAccountSwitcher
               accounts={subAccounts}
@@ -962,6 +1034,37 @@ export default function AccountAndMoreTabScreen() {
         </View>
 
         {/* Khối hành động cuối trang: Đăng xuất */}
+        {isAuthenticated ? (
+          <Pressable
+            onPress={() => {
+              logoutAuth();
+              showToast(
+                'Đã đăng xuất tài khoản',
+                'Bạn có thể đăng nhập lại bất cứ lúc nào từ mục Tài khoản.'
+              );
+            }}
+            style={({ pressed }) => [
+              styles.logoutBlock,
+              {
+                marginBottom: spacing.sm,
+                backgroundColor: pressed ? marketColors.downBg : tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+            accessibilityRole="button"
+          >
+            <LogOut size={18} color={marketColors.down} />
+            <Text
+              style={[
+                typeScale.bodySmall,
+                { color: marketColors.down, fontWeight: '700' },
+              ]}
+            >
+              Đăng xuất
+            </Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           onPress={() => {
             setBiometricLocked(true);
@@ -986,7 +1089,7 @@ export default function AccountAndMoreTabScreen() {
               { color: marketColors.down, fontWeight: '700' },
             ]}
           >
-            Đăng xuất & Khóa phiên giao dịch
+            Khóa phiên giao dịch (PIN / Sinh trắc)
           </Text>
         </Pressable>
       </ScrollView>

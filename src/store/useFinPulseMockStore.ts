@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 
+import type {
+  AuthActionResult,
+  RegisterPayload,
+  VerifyOtpPayload,
+} from '@/components/auth/authTypes';
+import { normalizeVnPhone } from '@/components/auth/vnPhoneUtils';
 import type { ChartDrawingItem } from '@/components/charts/chartTypes';
 import type {
   BankAccountItem,
@@ -91,6 +97,12 @@ export interface EkycWorkflowState {
   signatureBase64: string | null;
 }
 
+export interface MockAuthUser {
+  fullName: string;
+  phone: string;
+  createdAt: string;
+}
+
 export interface PlaceOrderResult {
   ok: boolean;
   order?: IntradayOrderItem;
@@ -148,6 +160,10 @@ export interface FinPulseMockState {
   warrants: WarrantSpecsData[];
   sipSubscriptions: SIPAutoInvestPayload[];
   ekyc: EkycWorkflowState;
+  mockRegisteredUsers: MockAuthUser[];
+  currentUser: MockAuthUser | null;
+  isAuthenticated: boolean;
+  mockOtpCode: string;
   chartOpenSymbols: string[];
   chartTimeframe: string;
   chartIndicatorsBySymbol: Record<string, TechnicalIndicatorKey[]>;
@@ -210,6 +226,12 @@ export interface FinPulseMockState {
   completeNfc: () => void;
   completeContractSign: (signatureBase64: string) => void;
   resetEkyc: () => void;
+
+  // Mock Auth actions
+  requestLoginOtp: (phone: string) => AuthActionResult;
+  requestRegisterOtp: (payload: RegisterPayload) => AuthActionResult;
+  verifyAuthOtp: (payload: VerifyOtpPayload) => AuthActionResult;
+  logoutAuth: () => void;
 }
 
 let liveTickUnsubscribe: (() => void) | null = null;
@@ -500,6 +522,16 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
       contractSigned: false,
       signatureBase64: null,
     },
+    mockRegisteredUsers: [
+      {
+        fullName: 'Nguyễn Văn An',
+        phone: '0912345678',
+        createdAt: '2026-01-15T09:00:00.000Z',
+      },
+    ],
+    currentUser: null,
+    isAuthenticated: false,
+    mockOtpCode: '123456',
     chartOpenSymbols: ['HOSE:FPT', 'HOSE:SSI', 'HOSE:VNM'],
     chartTimeframe: 'D',
     chartIndicatorsBySymbol: {},
@@ -1310,6 +1342,89 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
           contractSigned: false,
           signatureBase64: null,
         },
+      }),
+
+    requestLoginOtp: (rawPhone) => {
+      const cleanPhone = normalizeVnPhone(rawPhone);
+      const exists = get().mockRegisteredUsers.some(
+        (u) => normalizeVnPhone(u.phone) === cleanPhone
+      );
+      if (!exists) {
+        return {
+          ok: false,
+          error:
+            'Số điện thoại chưa được đăng ký, vui lòng tạo tài khoản mới.',
+          suggestSwitchMode: 'register',
+        };
+      }
+      return { ok: true };
+    },
+
+    requestRegisterOtp: (payload) => {
+      const cleanPhone = normalizeVnPhone(payload.phone);
+      const exists = get().mockRegisteredUsers.some(
+        (u) => normalizeVnPhone(u.phone) === cleanPhone
+      );
+      if (exists) {
+        return {
+          ok: false,
+          error: 'Số điện thoại đã được sử dụng.',
+        };
+      }
+      return { ok: true };
+    },
+
+    verifyAuthOtp: (payload) => {
+      const cleanPhone = normalizeVnPhone(payload.phone);
+      const expectedOtp = get().mockOtpCode || '123456';
+      if (payload.otp.trim() !== expectedOtp) {
+        return {
+          ok: false,
+          error: `Mã OTP không chính xác (nhập ${expectedOtp} để thử nghiệm).`,
+        };
+      }
+
+      if (payload.mode === 'register') {
+        const cleanName = payload.fullName?.trim() || 'Nhà đầu tư FinPulse';
+        const existing = get().mockRegisteredUsers.find(
+          (u) => normalizeVnPhone(u.phone) === cleanPhone
+        );
+        if (existing) {
+          set({ currentUser: existing, isAuthenticated: true });
+          return { ok: true };
+        }
+        const newUser: MockAuthUser = {
+          fullName: cleanName,
+          phone: cleanPhone,
+          createdAt: new Date().toISOString(),
+        };
+        set((prev) => ({
+          mockRegisteredUsers: [newUser, ...prev.mockRegisteredUsers],
+          currentUser: newUser,
+          isAuthenticated: true,
+        }));
+        return { ok: true };
+      }
+
+      const found = get().mockRegisteredUsers.find(
+        (u) => normalizeVnPhone(u.phone) === cleanPhone
+      );
+      if (!found) {
+        return {
+          ok: false,
+          error:
+            'Số điện thoại chưa được đăng ký, vui lòng tạo tài khoản mới.',
+          suggestSwitchMode: 'register',
+        };
+      }
+      set({ currentUser: found, isAuthenticated: true });
+      return { ok: true };
+    },
+
+    logoutAuth: () =>
+      set({
+        currentUser: null,
+        isAuthenticated: false,
       }),
   };
 });
