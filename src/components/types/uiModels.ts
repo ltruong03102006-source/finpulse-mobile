@@ -435,6 +435,35 @@ export interface MonthlyCashFlowItem {
   withdraw: number;
 }
 
+export type PushNotificationCategory =
+  | NotificationCategory
+  | 'SECURITY'
+  | 'SYSTEM';
+
+export interface PushNotificationPayload {
+  id: string;
+  category: PushNotificationCategory;
+  title: string;
+  body: string;
+  timestamp?: string;
+  symbol?: string;
+  actionLabel?: string;
+}
+
+export type PushPermissionStatus = 'UNDETERMINED' | 'GRANTED' | 'DENIED';
+
+export interface PushPreferencesState {
+  enabled: boolean;
+  orders: boolean;
+  cash: boolean;
+  priceAlerts: boolean;
+  events: boolean;
+  security: boolean;
+  soundEnabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursRange?: string;
+}
+
 export interface SupportChatAttachment {
   type: 'ORDER' | 'IMAGE';
   title: string;
