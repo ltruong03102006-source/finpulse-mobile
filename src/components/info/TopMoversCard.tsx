@@ -154,25 +154,29 @@ const TopMoverTile = React.memo(function TopMoverTile({
         const borderAlpha = pressed
           ? isLight
             ? 0.34
-            : 0.38
+            : 0.42
           : isLight
             ? 0.18
-            : 0.22;
+            : 0.25;
 
         return (
           <Box
             style={[
               styles.moverTile,
               {
-                backgroundColor: tokens.bgSurface,
+                backgroundColor: isLight
+                  ? tokens.bgSurface
+                  : tokens.bgElevated,
                 borderColor: colorWithAlpha(pair.text, borderAlpha),
               },
             ]}
           >
             <Svg
-              style={StyleSheet.absoluteFill}
+              style={styles.tintSvg}
               width="100%"
               height="100%"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
               pointerEvents="none"
             >
               <Defs>
@@ -186,98 +190,105 @@ const TopMoverTile = React.memo(function TopMoverTile({
                   <Stop
                     offset="0%"
                     stopColor={pair.text}
-                    stopOpacity={isLight ? 0.08 : 0.14}
+                    stopOpacity={isLight ? 0.08 : 0.16}
+                  />
+                  <Stop
+                    offset="55%"
+                    stopColor={pair.text}
+                    stopOpacity={isLight ? 0.03 : 0.08}
                   />
                   <Stop
                     offset="100%"
                     stopColor={pair.text}
-                    stopOpacity={isLight ? 0 : 0.09}
+                    stopOpacity={isLight ? 0 : 0.03}
                   />
                 </LinearGradient>
               </Defs>
               <Rect
                 x="0"
                 y="0"
-                width="100%"
-                height="100%"
+                width="100"
+                height="100"
                 fill={`url(#${tintGradientId})`}
               />
             </Svg>
 
-            <HStack className="items-baseline gap-1">
-              <Text
-                style={[
-                  typeScale.bodySmall,
-                  { color: tokens.textPrimary, fontWeight: '800' },
-                ]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              >
-                {item.ticker}
-              </Text>
-              <Text
-                style={[
-                  typeScale.micro,
-                  { color: tokens.textMuted, fontWeight: '600' },
-                ]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              >
-                {`· ${item.exchange}`}
-              </Text>
-            </HStack>
+            <VStack style={styles.moverTileContent}>
+              <HStack className="items-baseline gap-1">
+                <Text
+                  style={[
+                    typeScale.bodySmall,
+                    { color: tokens.textPrimary, fontWeight: '800' },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                >
+                  {item.ticker}
+                </Text>
+                <Text
+                  style={[
+                    typeScale.micro,
+                    { color: tokens.textMuted, fontWeight: '600' },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                >
+                  {`· ${item.exchange}`}
+                </Text>
+              </HStack>
 
-            <HStack className="items-center justify-between gap-1.5">
-              <Text
-                style={[
-                  typeScale.body,
-                  tabularNumsStyle,
-                  {
-                    color: pair.text,
-                    fontWeight: '800',
-                    flexShrink: 1,
-                  },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-              >
-                {formatStockPrice(item.price)}
-              </Text>
+              <HStack className="items-center justify-between gap-1.5">
+                <Text
+                  style={[
+                    typeScale.body,
+                    tabularNumsStyle,
+                    {
+                      color: pair.text,
+                      fontWeight: '800',
+                      flexShrink: 1,
+                    },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+                >
+                  {formatStockPrice(item.price)}
+                </Text>
 
-              <SparklineMiniChart
-                points={sparkPoints}
-                refPrice={refNum}
-                ceilPrice={ceilNum}
-                floorPrice={floorNum}
-                toneOverride={tone}
-                width={46}
-                height={22}
-                strokeWidth={1.6}
-                showAreaGradient
-              />
-            </HStack>
+                <SparklineMiniChart
+                  points={sparkPoints}
+                  refPrice={refNum}
+                  ceilPrice={ceilNum}
+                  floorPrice={floorNum}
+                  toneOverride={tone}
+                  width={46}
+                  height={22}
+                  strokeWidth={1.6}
+                  showAreaGradient
+                />
+              </HStack>
 
-            <HStack className="items-center justify-between gap-1">
-              <PercentBadge percent={item.changePercent} tone={tone} size="sm" />
-              <Text
-                style={[
-                  typeScale.micro,
-                  tabularNumsStyle,
-                  {
-                    color: tokens.textMuted,
-                    fontWeight: '600',
-                    flexShrink: 1,
-                    textAlign: 'right',
-                  },
-                ]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-              >
-                {`KL ${formatCompactVolume(item.volume)}`}
-              </Text>
-            </HStack>
+              <HStack className="items-center justify-between gap-1">
+                <PercentBadge percent={item.changePercent} tone={tone} size="sm" />
+                <Text
+                  style={[
+                    typeScale.micro,
+                    tabularNumsStyle,
+                    {
+                      color: tokens.textMuted,
+                      fontWeight: '600',
+                      flexShrink: 1,
+                      textAlign: 'right',
+                    },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+                >
+                  {`KL ${formatCompactVolume(item.volume)}`}
+                </Text>
+              </HStack>
+            </VStack>
           </Box>
         );
       }}
@@ -599,8 +610,18 @@ const styles = StyleSheet.create({
     width: 152,
     borderWidth: 1,
     borderRadius: radius.lg,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  tintSvg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  moverTileContent: {
     padding: spacing.md,
     gap: 8,
-    overflow: 'hidden',
   },
 });
