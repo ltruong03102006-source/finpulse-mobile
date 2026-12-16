@@ -257,25 +257,27 @@ export default function MarketTabScreen() {
   };
 
   const listHeader = (
-    <VStack className="gap-3 px-4 pb-3 pt-2">
-      {sessionPhase !== 'CONTINUOUS' ? (
-        <SessionStatusBanner
-          phase={sessionPhase}
-          variant="banner"
-          message={`Đang mô phỏng trạng thái phiên ${sessionPhase}. Bấm nút bên phải hoặc vào header để đổi lại phiên liên tục.`}
-          onRetry={() => setSessionPhase('CONTINUOUS')}
+    <VStack className="gap-3 pb-3 pt-2">
+      <VStack className="gap-3 px-4">
+        {sessionPhase !== 'CONTINUOUS' ? (
+          <SessionStatusBanner
+            phase={sessionPhase}
+            variant="banner"
+            message={`Đang mô phỏng trạng thái phiên ${sessionPhase}. Bấm nút bên phải hoặc vào header để đổi lại phiên liên tục.`}
+            onRetry={() => setSessionPhase('CONTINUOUS')}
+          />
+        ) : null}
+
+        <MarketIndexTicker
+          indices={MOCK_MARKET_INDICES}
+          selectedCode={selectedIndexCode}
+          onSelectIndex={setSelectedIndexCode}
         />
-      ) : null}
 
-      <MarketIndexTicker
-        indices={MOCK_MARKET_INDICES}
-        selectedCode={selectedIndexCode}
-        onSelectIndex={setSelectedIndexCode}
-      />
+        <MarketBreadthBar {...MOCK_MARKET_BREADTH} />
 
-      <MarketBreadthBar {...MOCK_MARKET_BREADTH} />
-
-      <QuickActionGrid items={quickActions} onPressAction={handleQuickAction} />
+        <QuickActionGrid items={quickActions} onPressAction={handleQuickAction} />
+      </VStack>
 
       <TopMoversCard
         items={MOCK_TOP_MOVERS}
@@ -283,52 +285,54 @@ export default function MarketTabScreen() {
         onSelectSymbol={handleOpenSymbolDetail}
       />
 
-      <WidgetErrorBoundary title="Bản đồ nhiệt tạm gián đoạn">
-        <MarketHeatmap
-          items={MOCK_SECTOR_HEATMAP}
-          height={188}
-          onSelectSymbol={handleOpenSymbolDetail}
-        />
-      </WidgetErrorBoundary>
+      <VStack className="gap-3 px-4">
+        <WidgetErrorBoundary title="Bản đồ nhiệt tạm gián đoạn">
+          <MarketHeatmap
+            items={MOCK_SECTOR_HEATMAP}
+            height={188}
+            onSelectSymbol={handleOpenSymbolDetail}
+          />
+        </WidgetErrorBoundary>
 
-      <HStack className="items-center justify-between pt-1">
-        <Text
-          style={[
-            typeScale.subtitle,
-            { color: tokens.textPrimary, fontWeight: '800' },
-          ]}
-        >
-          Bảng giá thị trường ({filteredTickers.length})
-        </Text>
-
-        <Pressable
-          onPress={() =>
-            setRowStyleMode((m) => (m === 'BOARD' ? 'WATCHLIST' : 'BOARD'))
-          }
-          style={[
-            styles.modeBadgeBtn,
-            {
-              backgroundColor: tokens.bgSurface,
-              borderColor: tokens.borderSubtle,
-            },
-          ]}
-        >
-          <Text style={[typeScale.micro, { color: tokens.brand, fontWeight: '700' }]}>
-            {rowStyleMode === 'WATCHLIST' ? 'Mẫu: WatchlistRow' : 'Mẫu: TickerRow'}
+        <HStack className="items-center justify-between pt-1">
+          <Text
+            style={[
+              typeScale.subtitle,
+              { color: tokens.textPrimary, fontWeight: '800' },
+            ]}
+          >
+            Bảng giá thị trường ({filteredTickers.length})
           </Text>
-        </Pressable>
-      </HStack>
 
-      <FilterChipBar
-        options={FILTER_CHIPS}
-        selectedValues={selectedFilter}
-        onSelect={(val) => setSelectedFilter(val)}
-        toggleChip={{
-          label: 'Live 500ms',
-          active: liveTickEnabled,
-          onPress: toggleLiveTick,
-        }}
-      />
+          <Pressable
+            onPress={() =>
+              setRowStyleMode((m) => (m === 'BOARD' ? 'WATCHLIST' : 'BOARD'))
+            }
+            style={[
+              styles.modeBadgeBtn,
+              {
+                backgroundColor: tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[typeScale.micro, { color: tokens.brand, fontWeight: '700' }]}>
+              {rowStyleMode === 'WATCHLIST' ? 'Mẫu: WatchlistRow' : 'Mẫu: TickerRow'}
+            </Text>
+          </Pressable>
+        </HStack>
+
+        <FilterChipBar
+          options={FILTER_CHIPS}
+          selectedValues={selectedFilter}
+          onSelect={(val) => setSelectedFilter(val)}
+          toggleChip={{
+            label: 'Live 500ms',
+            active: liveTickEnabled,
+            onPress: toggleLiveTick,
+          }}
+        />
+      </VStack>
     </VStack>
   );
 

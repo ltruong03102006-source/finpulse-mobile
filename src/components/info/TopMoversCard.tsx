@@ -16,7 +16,13 @@ import {
   resolvePriceTone,
   useMarketColors,
 } from '../theme/marketColors';
-import { radius, spacing, touchTarget, useSemanticTokens } from '../theme/tokens';
+import {
+  elevation,
+  radius,
+  spacing,
+  touchTarget,
+  useSemanticTokens,
+} from '../theme/tokens';
 import {
   NUMERIC_FONT_MULTIPLIER,
   TEXT_FONT_MULTIPLIER,
@@ -139,6 +145,7 @@ export function TopMoversCard({
         <Card
           style={[
             styles.moverTile,
+            elevation.sm,
             {
               backgroundColor: tokens.bgSurface,
               borderColor: tokens.borderSubtle,
@@ -222,16 +229,8 @@ export function TopMoversCard({
   }
 
   return (
-    <Card
-      style={[
-        styles.wrapperCard,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <VStack className="gap-3">
+    <VStack className="gap-3">
+      <VStack className="gap-3" style={styles.headerSection}>
         <HStack className="items-center gap-1.5">
           <Flame size={16} color={tokens.warning} />
           <Text
@@ -285,24 +284,28 @@ export function TopMoversCard({
             })}
           </TabsList>
         </Tabs>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: spacing.sm }}
-        >
-          {ranked.map(renderTile)}
-        </ScrollView>
       </VStack>
-    </Card>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {ranked.map(renderTile)}
+      </ScrollView>
+    </VStack>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapperCard: {
-    borderWidth: 1,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
+  headerSection: {
+    paddingHorizontal: spacing.lg,
+  },
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xxs,
+    paddingBottom: spacing.xs,
+    gap: spacing.sm,
   },
   moverTile: {
     width: 152,
