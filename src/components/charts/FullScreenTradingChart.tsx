@@ -39,6 +39,10 @@ import {
   formatSignedPercent,
   formatStockPrice,
 } from '../utils/format';
+import {
+  DateRangePickerSheet,
+  formatYmdShortDisplay,
+} from './DateRangePickerSheet';
 import { IndicatorPickerSheet } from './IndicatorPickerSheet';
 import { LeftDrawingSidebar } from './LeftDrawingSidebar';
 import {
@@ -52,6 +56,7 @@ import type {
   ChartIndicatorsPayload,
   ChartRenderMode,
   ChartThemePalette,
+  CustomDateRange,
   FullScreenTradingChartProps,
   NormalizedChartBar,
   NormalizedChartMarker,
@@ -67,6 +72,13 @@ import {
 } from './indicatorMath';
 
 export type { FullScreenTradingChartProps };
+
+function canonicalFullTimeframe(tf: string): string {
+  if (tf === '1h' || tf === '1H') return '1H';
+  if (tf === '1D' || tf === 'D') return 'D';
+  if (tf === '1W' || tf === 'W') return 'W';
+  return tf;
+}
 
 const TIMEFRAME_OPTIONS = ['1m', '5m', '15m', '1H', 'D', 'W'] as const;
 
@@ -189,6 +201,7 @@ export function FullScreenTradingChart({
   const canvasRef = useRef<TradingChartCanvasHandle | null>(null);
 
   const shortSymbol = extractShortTicker(symbol);
+  const displayTimeframe = canonicalFullTimeframe(timeframe);
   const tabSymbols = useMemo(() => {
     if (openSymbols && openSymbols.length > 0) return openSymbols;
     return [shortSymbol];
@@ -216,6 +229,11 @@ export function FullScreenTradingChart({
   const [autoScale, setAutoScale] = useState(true);
   const [dateRangePreset, setDateRangePreset] =
     useState<ChartDateRangePreset>('ALL');
+  const [customDateRange, setCustomDateRange] =
+    useState<CustomDateRange | null>(null);
+  const [rangeClampedNotice, setRangeClampedNotice] = useState<string | null>(
+    null
+  );
   const [timeframeSheetOpen, setTimeframeSheetOpen] = useState(false);
   const [indicatorSheetOpen, setIndicatorSheetOpen] = useState(false);
   const [rangeSheetOpen, setRangeSheetOpen] = useState(false);
@@ -403,7 +421,15 @@ export function FullScreenTradingChart({
     onToggleIndicator?.(ind);
   };
 
+  useEffect(() => {
+    if (!rangeClampedNotice) return;
+    const t = setTimeout(() => setRangeClampedNotice(null), 3200);
+    return () => clearTimeout(t);
+  }, [rangeClampedNotice]);
+
   const handleApplyDateRange = (preset: ChartDateRangePreset) => {
+    setCustomDateRange(null);
+    setRangeClampedNotice(null);
     setDateRangePreset(preset);
     setRangeSheetOpen(false);
     const meta = DATE_RANGE_OPTIONS.find((o) => o.id === preset);
@@ -422,6 +448,40 @@ export function FullScreenTradingChart({
       payload: { from, to, fitContent: false },
     });
   };
+
+  const handleApplyCustomDateRange = (range: CustomDateRange) => {
+    setCustomDateRange(range);
+    setRangeClampedNotice(null);
+    setRangeSheetOpen(false);
+    canvasRef.current?.sendCommand({
+      type: 'SET_VISIBLE_RANGE',
+      payload: {
+        fromDate: range.fromDate,
+        toDate: range.toDate,
+        fitContent: false,
+      },
+    });
+  };
+
+  const handleResetDateRange = () => {
+    setCustomDateRange(null);
+    setRangeClampedNotice(null);
+    setDateRangePreset('ALL');
+    canvasRef.current?.sendCommand({
+      type: 'SET_VISIBLE_RANGE',
+      payload: { fitContent: true },
+    });
+  };
+
+  const maxBarDate = useMemo(() => {
+    const last = normalizedBars[normalizedBars.length - 1];
+    if (!last) return new Date();
+    if (typeof last.chartTime === 'number') {
+      return new Date(last.chartTime * 1000);
+    }
+    const parsed = Date.parse(`${last.chartTime}T12:00:00+07:00`);
+    return Number.isFinite(parsed) ? new Date(parsed) : new Date();
+  }, [normalizedBars]);
 
   const handleCrosshairTime = useCallback(
     (time: string | number | null) => {
@@ -631,7 +691,7 @@ export function FullScreenTradingChart({
               ]}
               maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
             >
-              {timeframe}
+              {displayTimeframe}
             </Text>
             <ChevronDown size={13} color={tokens.textSecondary} />
           </Pressable>
@@ -834,6 +894,7 @@ export function FullScreenTradingChart({
             onCrosshairTimeChange={handleCrosshairTime}
             onDrawingsChange={(next) => commitDrawings(next, true)}
             onDrawingDraftChange={(step) => setDraftStep(step)}
+            onRangeClamped={(msg) => setRangeClampedNotice(msg)}
           />
 
           {/* Floating HUD Top-Left of Main Price Pane */}
@@ -855,7 +916,7 @@ export function FullScreenTradingChart({
                   numberOfLines={1}
                   maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
                 >
-                  {`${shortSymbol} · ${timeframe} · ${exchange}`}
+                  {`${shortSymbol} · ${displayTimeframe} · ${exchange}`}
                 </Text>
               </HStack>
 
@@ -1034,9 +1095,11 @@ export function FullScreenTradingChart({
             ]}
             maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
           >
-            {dateRangePreset === 'ALL'
-              ? 'Phạm vi Ngày'
-              : `Phạm vi: ${dateRangePreset}`}
+            {customDateRange
+              ? `${formatYmdShortDisplay(customDateRange.fromDate)} - ${formatYmdShortDisplay(customDateRange.toDate)}`
+              : dateRangePreset === 'ALL'
+                ? 'Phạm vi Ngày'
+                : `Phạm vi: ${dateRangePreset}`}
           </Text>
           <ChevronDown size={14} color={tokens.textSecondary} />
         </Pressable>
@@ -1097,7 +1160,7 @@ export function FullScreenTradingChart({
           </Text>
           <HStack className="flex-wrap gap-2">
             {TIMEFRAME_OPTIONS.map((tf) => {
-              const active = tf === timeframe;
+              const active = tf === displayTimeframe;
               return (
                 <Pressable
                   key={tf}
@@ -1142,55 +1205,37 @@ export function FullScreenTradingChart({
         onClose={() => setIndicatorSheetOpen(false)}
       />
 
-      {/* Date Range Preset ModalBottomSheet */}
-      <ModalBottomSheet
+      {rangeClampedNotice ? (
+        <View
+          style={[
+            styles.promptBar,
+            {
+              backgroundColor: tokens.warningSoft,
+              borderTopColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          <Text
+            style={[typeScale.micro, { color: tokens.warning, fontWeight: '700' }]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+          >
+            {rangeClampedNotice}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Date Range Preset + Custom Calendar Sheet */}
+      <DateRangePickerSheet
         visible={rangeSheetOpen}
         onClose={() => setRangeSheetOpen(false)}
-      >
-        <VStack className="gap-3 pt-1">
-          <Text
-            style={[
-              typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
-            ]}
-          >
-            Phạm vi Ngày hiển thị
-          </Text>
-          <HStack className="flex-wrap gap-2">
-            {DATE_RANGE_OPTIONS.map((opt) => {
-              const active = dateRangePreset === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => handleApplyDateRange(opt.id)}
-                  style={[
-                    styles.sheetGridBtn,
-                    {
-                      backgroundColor: active
-                        ? tokens.brand
-                        : tokens.bgElevated,
-                      borderColor: active ? tokens.brand : tokens.borderSubtle,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typeScale.bodySmall,
-                      tabularNumsStyle,
-                      {
-                        color: active ? '#FFFFFF' : tokens.textPrimary,
-                        fontWeight: '700',
-                      },
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </HStack>
-        </VStack>
-      </ModalBottomSheet>
+        activePreset={dateRangePreset}
+        customRange={customDateRange}
+        maxDate={maxBarDate}
+        onSelectPreset={handleApplyDateRange}
+        onApplyCustomRange={handleApplyCustomDateRange}
+        onReset={handleResetDateRange}
+      />
     </View>
   );
 }

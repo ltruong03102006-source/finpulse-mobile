@@ -1,4 +1,6 @@
+export * from './AnalysisCompactChart';
 export * from './CandlestickChart';
+export * from './DateRangePickerSheet';
 export * from './FullScreenTradingChart';
 export * from './IndicatorPickerSheet';
 export * from './LeftDrawingSidebar';
@@ -7,6 +9,7 @@ export * from './TradingChartCanvas';
 export * from './drawingPrimitives';
 export * from './indicatorMath';
 export type {
+  AnalysisCompactChartProps,
   ChartBridgeInboundCommand,
   ChartBridgeOutboundMessage,
   ChartCrosshairEvent,
@@ -16,6 +19,7 @@ export type {
   ChartIndicatorLinePoint,
   ChartIndicatorsPayload,
   ChartThemePalette,
+  CustomDateRange,
   NormalizedChartBar,
   NormalizedChartMarker,
 } from './chartTypes';

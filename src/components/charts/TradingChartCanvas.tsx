@@ -41,10 +41,14 @@ export interface TradingChartCanvasProps {
   drawingsLocked?: boolean;
   drawingsHidden?: boolean;
   autoScale?: boolean;
+  showGrid?: boolean;
+  panEnabled?: boolean;
+  watermarkText?: string;
   height: number;
   onCrosshairTimeChange?: (time: string | number | null) => void;
   onDrawingsChange?: (drawings: ChartDrawingItem[]) => void;
   onDrawingDraftChange?: (step: 0 | 1, tool: ChartDrawingTool) => void;
+  onRangeClamped?: (message: string) => void;
   onReady?: () => void;
   onError?: (message: string) => void;
 }
@@ -135,8 +139,14 @@ function buildOfflineChartHtml(
     var refPriceLine = null;
     var markersPlugin = null;
     var drawingCtrl = null;
+    var watermarkPlugin = null;
+    var currentShowGrid = true;
+    var currentPanEnabled = true;
+    var currentWatermark = '';
 
     var overlaySeries = {
+      sma5: null,
+      sma10: null,
       sma20: null,
       sma50: null,
       ema12: null,
@@ -169,8 +179,10 @@ function buildOfflineChartHtml(
     function getIndicatorPalette() {
       var isDark = theme.mode === 'dark';
       return {
+        sma5: isDark ? '#38BDF8' : '#0284C7',
+        sma10: isDark ? '#F472B6' : '#DB2777',
         sma20: isDark ? '#FBBF24' : '#D97706',
-        sma50: isDark ? '#F472B6' : '#DB2777',
+        sma50: isDark ? '#A78BFA' : '#7C3AED',
         ema12: isDark ? '#38BDF8' : '#0284C7',
         ema26: isDark ? '#C084FC' : '#7C3AED',
         bollBand: isDark ? '#2DD4BF' : '#0D9488',
@@ -343,6 +355,8 @@ function buildOfflineChartHtml(
     }
 
     function clearIndicatorSeries(removeExtraPanes) {
+      overlaySeries.sma5 = safeRemoveSeries(overlaySeries.sma5);
+      overlaySeries.sma10 = safeRemoveSeries(overlaySeries.sma10);
       overlaySeries.sma20 = safeRemoveSeries(overlaySeries.sma20);
       overlaySeries.sma50 = safeRemoveSeries(overlaySeries.sma50);
       overlaySeries.ema12 = safeRemoveSeries(overlaySeries.ema12);
@@ -520,6 +534,8 @@ function buildOfflineChartHtml(
         ? currentIndicators.activeIndicators
         : [];
       var showMa = activeList.indexOf('MA') >= 0;
+      var hasMa5 = showMa && Array.isArray(currentIndicators.sma5) && currentIndicators.sma5.length > 0;
+      var hasMa10 = showMa && Array.isArray(currentIndicators.sma10) && currentIndicators.sma10.length > 0;
       var showMa50 = activeList.indexOf('MA50') >= 0;
       var showEma = activeList.indexOf('EMA') >= 0;
       var showBoll = activeList.indexOf('BOLL') >= 0;
@@ -528,6 +544,8 @@ function buildOfflineChartHtml(
 
       var sig = [
         showMa ? 'MA' : '',
+        hasMa5 ? 'MA5' : '',
+        hasMa10 ? 'MA10' : '',
         showMa50 ? 'MA50' : '',
         showEma ? 'EMA' : '',
         showBoll ? 'BOLL' : '',
@@ -556,6 +574,22 @@ function buildOfflineChartHtml(
           lastValueVisible: false,
           crosshairMarkerVisible: false,
         };
+
+        if (hasMa5) {
+          overlaySeries.sma5 = chart.addSeries(
+            LWC.LineSeries,
+            Object.assign({}, commonOverlayOpts, { color: indColors.sma5 }),
+            0
+          );
+        }
+
+        if (hasMa10) {
+          overlaySeries.sma10 = chart.addSeries(
+            LWC.LineSeries,
+            Object.assign({}, commonOverlayOpts, { color: indColors.sma10 }),
+            0
+          );
+        }
 
         if (showMa) {
           overlaySeries.sma20 = chart.addSeries(
@@ -722,6 +756,12 @@ function buildOfflineChartHtml(
         activeIndicatorSig = sig;
       }
 
+      if (hasMa5 && overlaySeries.sma5) {
+        overlaySeries.sma5.setData(currentIndicators.sma5 || []);
+      }
+      if (hasMa10 && overlaySeries.sma10) {
+        overlaySeries.sma10.setData(currentIndicators.sma10 || []);
+      }
       if (showMa && overlaySeries.sma20) {
         overlaySeries.sma20.setData(currentIndicators.sma20 || []);
       }
@@ -836,6 +876,65 @@ function buildOfflineChartHtml(
       }
     }
 
+    function applyGridAndPan() {
+      chart.applyOptions({
+        grid: {
+          vertLines: {
+            color: toRgba(theme.grid, 0.55),
+            visible: currentShowGrid,
+          },
+          horzLines: {
+            color: toRgba(theme.grid, 0.55),
+            visible: currentShowGrid,
+          },
+        },
+        handleScroll: {
+          mouseWheel: currentPanEnabled,
+          pressedMouseMove: currentPanEnabled,
+          horzTouchDrag: currentPanEnabled,
+          vertTouchDrag: false,
+        },
+        handleScale: {
+          axisPressedMouseMove: currentPanEnabled,
+          mouseWheel: currentPanEnabled,
+          pinch: currentPanEnabled,
+        },
+      });
+    }
+
+    function applyWatermark(text) {
+      currentWatermark = typeof text === 'string' ? text.trim() : '';
+      if (!LWC.createTextWatermark) return;
+      try {
+        if (!currentWatermark) {
+          if (watermarkPlugin) {
+            watermarkPlugin.detach();
+            watermarkPlugin = null;
+          }
+          return;
+        }
+        var firstPane = chart.panes()[0];
+        if (!firstPane) return;
+        var opts = {
+          horzAlign: 'center',
+          vertAlign: 'center',
+          lines: [
+            {
+              text: currentWatermark,
+              color: toRgba(theme.textMuted, theme.mode === 'dark' ? 0.14 : 0.11),
+              fontSize: 22,
+              fontStyle: 'bold',
+            },
+          ],
+        };
+        if (!watermarkPlugin) {
+          watermarkPlugin = LWC.createTextWatermark(firstPane, opts);
+        } else {
+          watermarkPlugin.applyOptions(opts);
+        }
+      } catch (e) {}
+    }
+
     function applyTheme(nextTheme) {
       theme = nextTheme;
       document.documentElement.style.background = theme.bg;
@@ -846,8 +945,14 @@ function buildOfflineChartHtml(
           textColor: theme.textMuted,
         },
         grid: {
-          vertLines: { color: toRgba(theme.grid, 0.55) },
-          horzLines: { color: toRgba(theme.grid, 0.55) },
+          vertLines: {
+            color: toRgba(theme.grid, 0.55),
+            visible: currentShowGrid,
+          },
+          horzLines: {
+            color: toRgba(theme.grid, 0.55),
+            visible: currentShowGrid,
+          },
         },
         rightPriceScale: { borderColor: theme.border },
         timeScale: { borderColor: theme.border },
@@ -872,6 +977,7 @@ function buildOfflineChartHtml(
         currentMarkers,
         false
       );
+      applyWatermark(currentWatermark);
       if (drawingCtrl) {
         drawingCtrl.refreshTheme();
       }
@@ -891,6 +997,16 @@ function buildOfflineChartHtml(
         );
         if (cmd.payload.autoScale !== undefined) {
           chart.priceScale('right').applyOptions({ autoScale: Boolean(cmd.payload.autoScale) });
+        }
+        if (cmd.payload.showGrid !== undefined) {
+          currentShowGrid = Boolean(cmd.payload.showGrid);
+        }
+        if (cmd.payload.panEnabled !== undefined) {
+          currentPanEnabled = Boolean(cmd.payload.panEnabled);
+        }
+        applyGridAndPan();
+        if (cmd.payload.watermarkText !== undefined) {
+          applyWatermark(cmd.payload.watermarkText);
         }
         if (drawingCtrl) {
           if (cmd.payload.drawings !== undefined) {
@@ -995,9 +1111,93 @@ function buildOfflineChartHtml(
         chart.priceScale('right').applyOptions({
           autoScale: Boolean(cmd.payload.autoScale),
         });
+      } else if (cmd.type === 'SET_GRID') {
+        currentShowGrid = Boolean(cmd.payload.visible);
+        applyGridAndPan();
+      } else if (cmd.type === 'SET_PAN_ENABLED') {
+        currentPanEnabled = Boolean(cmd.payload.enabled);
+        applyGridAndPan();
+      } else if (cmd.type === 'SET_WATERMARK') {
+        applyWatermark(cmd.payload.text);
       } else if (cmd.type === 'SET_VISIBLE_RANGE') {
         if (cmd.payload.fitContent) {
           chart.timeScale().fitContent();
+        } else if (
+          typeof cmd.payload.fromDate === 'string' &&
+          typeof cmd.payload.toDate === 'string'
+        ) {
+          if (!currentBars || currentBars.length === 0) return;
+          var fromSec = Date.parse(cmd.payload.fromDate + 'T00:00:00+07:00') / 1000;
+          var toSec = Date.parse(cmd.payload.toDate + 'T23:59:59+07:00') / 1000;
+          if (!isFinite(fromSec) || !isFinite(toSec)) return;
+          var toBarSeconds = function (t) {
+            if (typeof t === 'number') return t;
+            var ms = Date.parse(String(t) + 'T12:00:00+07:00');
+            return isFinite(ms) ? ms / 1000 : NaN;
+          };
+          var firstSec = toBarSeconds(currentBars[0].time);
+          var lastSec = toBarSeconds(currentBars[currentBars.length - 1].time);
+          if (toSec < firstSec) {
+            chart.timeScale().setVisibleLogicalRange({
+              from: 0,
+              to: Math.min(currentBars.length - 1, 12),
+            });
+            postOut({
+              type: 'RANGE_CLAMPED',
+              message: 'Khoảng ngày sớm hơn dữ liệu nến, đã tự co về vùng đầu dữ liệu.',
+            });
+          } else if (fromSec > lastSec) {
+            chart.timeScale().setVisibleLogicalRange({
+              from: Math.max(0, currentBars.length - 12),
+              to: currentBars.length + 2,
+            });
+            postOut({
+              type: 'RANGE_CLAMPED',
+              message: 'Khoảng ngày muộn hơn nến mới nhất, đã tự co về vùng dữ liệu cuối.',
+            });
+          } else {
+            var fromIdx = 0;
+            var toIdx = currentBars.length - 1;
+            for (var bi = 0; bi < currentBars.length; bi++) {
+              var bSec = toBarSeconds(currentBars[bi].time);
+              if (bSec >= fromSec) {
+                fromIdx = bi;
+                break;
+              }
+            }
+            for (var bj = currentBars.length - 1; bj >= 0; bj--) {
+              var bSecEnd = toBarSeconds(currentBars[bj].time);
+              if (bSecEnd <= toSec) {
+                toIdx = bj;
+                break;
+              }
+            }
+            if (toIdx - fromIdx >= 1) {
+              try {
+                chart.timeScale().setVisibleRange({
+                  from: currentBars[fromIdx].time,
+                  to: currentBars[toIdx].time,
+                });
+              } catch (e) {
+                chart.timeScale().setVisibleLogicalRange({
+                  from: fromIdx,
+                  to: toIdx + 1,
+                });
+              }
+            } else {
+              var center = Math.max(0, Math.min(currentBars.length - 1, fromIdx));
+              chart.timeScale().setVisibleLogicalRange({
+                from: Math.max(0, center - 3),
+                to: Math.min(currentBars.length + 1, center + 4),
+              });
+            }
+            if (fromSec < firstSec || toSec > lastSec) {
+              postOut({
+                type: 'RANGE_CLAMPED',
+                message: 'Một phần khoảng ngày ngoài phạm vi nến, đã co về biên dữ liệu gần nhất.',
+              });
+            }
+          }
         } else if (
           typeof cmd.payload.from === 'number' &&
           typeof cmd.payload.to === 'number'
@@ -1141,10 +1341,14 @@ export const TradingChartCanvas = forwardRef<
     drawingsLocked = false,
     drawingsHidden = false,
     autoScale = true,
+    showGrid = true,
+    panEnabled = true,
+    watermarkText = '',
     height,
     onCrosshairTimeChange,
     onDrawingsChange,
     onDrawingDraftChange,
+    onRangeClamped,
     onReady,
     onError,
   },
@@ -1249,6 +1453,8 @@ export const TradingChartCanvas = forwardRef<
           onDrawingsChange?.(Array.isArray(msg.drawings) ? msg.drawings : []);
         } else if (msg.type === 'DRAWING_DRAFT') {
           onDrawingDraftChange?.(msg.step, msg.tool);
+        } else if (msg.type === 'RANGE_CLAMPED') {
+          onRangeClamped?.(msg.message);
         } else if (msg.type === 'ERROR') {
           onError?.(msg.message);
         }
@@ -1262,6 +1468,7 @@ export const TradingChartCanvas = forwardRef<
       onCrosshairTimeChange,
       onDrawingsChange,
       onDrawingDraftChange,
+      onRangeClamped,
       onReady,
       onError,
     ]
@@ -1290,6 +1497,9 @@ export const TradingChartCanvas = forwardRef<
     drawingsLocked: boolean;
     drawingsHidden: boolean;
     autoScale: boolean;
+    showGrid: boolean;
+    panEnabled: boolean;
+    watermarkText: string;
   } | null>(null);
 
   useEffect(() => {
@@ -1333,6 +1543,9 @@ export const TradingChartCanvas = forwardRef<
           drawingsLocked,
           drawingsHidden,
           autoScale,
+          showGrid,
+          panEnabled,
+          watermarkText,
           fitContent: true,
         },
       });
@@ -1350,6 +1563,9 @@ export const TradingChartCanvas = forwardRef<
         drawingsLocked,
         drawingsHidden,
         autoScale,
+        showGrid,
+        panEnabled,
+        watermarkText,
       };
       return;
     }
@@ -1384,6 +1600,9 @@ export const TradingChartCanvas = forwardRef<
           drawingsLocked,
           drawingsHidden,
           autoScale,
+          showGrid,
+          panEnabled,
+          watermarkText,
           fitContent: true,
         },
       });
@@ -1435,6 +1654,9 @@ export const TradingChartCanvas = forwardRef<
           drawingsLocked,
           drawingsHidden,
           autoScale,
+          showGrid,
+          panEnabled,
+          watermarkText,
           fitContent: true,
         },
       });
@@ -1478,6 +1700,24 @@ export const TradingChartCanvas = forwardRef<
           payload: { autoScale },
         });
       }
+      if (prev.showGrid !== showGrid) {
+        sendCommand({
+          type: 'SET_GRID',
+          payload: { visible: showGrid },
+        });
+      }
+      if (prev.panEnabled !== panEnabled) {
+        sendCommand({
+          type: 'SET_PAN_ENABLED',
+          payload: { enabled: panEnabled },
+        });
+      }
+      if (prev.watermarkText !== watermarkText) {
+        sendCommand({
+          type: 'SET_WATERMARK',
+          payload: { text: watermarkText },
+        });
+      }
     }
 
     prevSnapshotRef.current = {
@@ -1494,6 +1734,9 @@ export const TradingChartCanvas = forwardRef<
       drawingsLocked,
       drawingsHidden,
       autoScale,
+      showGrid,
+      panEnabled,
+      watermarkText,
     };
   }, [
     bars,
@@ -1509,13 +1752,19 @@ export const TradingChartCanvas = forwardRef<
     drawingsLocked,
     drawingsHidden,
     autoScale,
+    showGrid,
+    panEnabled,
+    watermarkText,
     sendCommand,
   ]);
 
   const WebViewComponent = getNativeWebView();
 
   return (
-    <View style={[styles.container, { height, backgroundColor: theme.bg }]}>
+    <View
+      pointerEvents={panEnabled ? 'auto' : 'none'}
+      style={[styles.container, { height, backgroundColor: theme.bg }]}
+    >
       {Platform.OS === 'web'
         ? React.createElement('iframe', {
             ref: iframeRef,

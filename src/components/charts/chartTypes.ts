@@ -25,6 +25,11 @@ export type ChartDateRangePreset =
   | '1Y'
   | 'ALL';
 
+export interface CustomDateRange {
+  fromDate: string; // YYYY-MM-DD
+  toDate: string;   // YYYY-MM-DD
+}
+
 export interface ChartDrawingAnchor {
   time: string | number;
   price: number;
@@ -81,6 +86,8 @@ export interface ChartIndicatorHistogramPoint {
 
 export interface ChartIndicatorsPayload {
   activeIndicators: TechnicalIndicatorKey[];
+  sma5?: ChartIndicatorLinePoint[];
+  sma10?: ChartIndicatorLinePoint[];
   sma20?: ChartIndicatorLinePoint[];
   sma50?: ChartIndicatorLinePoint[];
   ema12?: ChartIndicatorLinePoint[];
@@ -133,6 +140,9 @@ export type ChartBridgeInboundCommand =
         drawingsLocked?: boolean;
         drawingsHidden?: boolean;
         autoScale?: boolean;
+        showGrid?: boolean;
+        panEnabled?: boolean;
+        watermarkText?: string;
         fitContent: boolean;
       };
     }
@@ -202,10 +212,30 @@ export type ChartBridgeInboundCommand =
       };
     }
   | {
+      type: 'SET_GRID';
+      payload: {
+        visible: boolean;
+      };
+    }
+  | {
+      type: 'SET_PAN_ENABLED';
+      payload: {
+        enabled: boolean;
+      };
+    }
+  | {
+      type: 'SET_WATERMARK';
+      payload: {
+        text: string;
+      };
+    }
+  | {
       type: 'SET_VISIBLE_RANGE';
       payload: {
         from?: number;
         to?: number;
+        fromDate?: string;
+        toDate?: string;
         fitContent?: boolean;
       };
     }
@@ -231,6 +261,7 @@ export type ChartBridgeOutboundMessage =
   | { type: 'CROSSHAIR'; time: string | number | null }
   | { type: 'DRAWINGS_CHANGE'; drawings: ChartDrawingItem[] }
   | { type: 'DRAWING_DRAFT'; step: 0 | 1; tool: ChartDrawingTool }
+  | { type: 'RANGE_CLAMPED'; message: string }
   | { type: 'ERROR'; message: string };
 
 export interface CandlestickChartProps {
@@ -269,4 +300,24 @@ export interface FullScreenTradingChartProps {
   markers?: ChartMarkerItem[];
   drawings?: ChartDrawingItem[];
   onDrawingsChange?: (items: ChartDrawingItem[]) => void;
+}
+
+export interface AnalysisCompactChartProps {
+  symbol: string;
+  exchange?: ExchangeCode | string;
+  sessionPhase?: SessionPhase;
+  bars: CandleDatum[];
+  latestTick?: CandleDatum | null;
+  referencePrice?: number | null;
+  ceilPrice?: number | null;
+  floorPrice?: number | null;
+  timeframe?: string;
+  onSelectTimeframe?: (timeframe: string) => void;
+  activeIndicators?: TechnicalIndicatorKey[];
+  onToggleIndicator?: (indicator: TechnicalIndicatorKey) => void;
+  markers?: ChartMarkerItem[];
+  showAiMarkers?: boolean;
+  onToggleAiMarkers?: (next: boolean) => void;
+  onExpandFullscreen?: () => void;
+  height?: number;
 }
