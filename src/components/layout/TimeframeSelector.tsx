@@ -48,8 +48,7 @@ export function TimeframeSelector({
     >
       <HStack className="items-center gap-1.5">
         {options.map((opt) => {
-          const active =
-            selected.toUpperCase() === opt.value.toUpperCase();
+          const active = selected === opt.value;
           return (
             <Pressable
               key={opt.value}
