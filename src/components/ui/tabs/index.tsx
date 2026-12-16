@@ -147,7 +147,7 @@ const Tabs = React.forwardRef<React.ComponentRef<typeof UITabs>, ITabsProps>(
 const TabsList = React.forwardRef<
   React.ComponentRef<typeof UITabs.List>,
   ITabsListProps
->(({ className, children, ...props }, ref) => {
+>(({ className, style, children, ...props }, ref) => {
   const context = React.useContext(TabsContext);
 
   const flatListRef = useRef<any>(null);
@@ -247,6 +247,7 @@ const TabsList = React.forwardRef<
       <View
         ref={listRef}
         className={tabsListStyle({ orientation, class: className })}
+        style={style}
       >
         {indicator}
 
@@ -287,6 +288,7 @@ const TabsList = React.forwardRef<
   return (
     <UITabs.List
       ref={ref}
+      style={style}
       {...props}
       className={tabsListStyle({ orientation, class: className })}
     >
