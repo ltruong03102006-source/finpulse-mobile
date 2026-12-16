@@ -411,6 +411,17 @@ export interface CorporateCalendarEvent {
   stockRatio?: string;
 }
 
+export interface DateTimeRangeValue {
+  start: Date;
+  end: Date;
+}
+
+export interface DateTimeRangePreset {
+  key: string;
+  label: string;
+  resolveRange: (now: Date) => DateTimeRangeValue;
+}
+
 export interface SupportChatAttachment {
   type: 'ORDER' | 'IMAGE';
   title: string;

@@ -82,6 +82,7 @@ Tài liệu tổng hợp **100% các component, primitive UI, theme và utility*
 | `TimeframeSelector` | [TimeframeSelector.tsx](./layout/TimeframeSelector.tsx) | `selected`, `options`, `onSelect` | Thanh chọn khung thời gian biểu đồ (`1m`, `5m`, `15m`, `1H`, `1D`, `1W`, `1M`, `1Y`) ghép từ `HStack` + `Pressable`. |
 | `IndicatorToolbar` | [IndicatorToolbar.tsx](./layout/IndicatorToolbar.tsx) | `activeIndicators`, `availableIndicators`, `onToggle` | Thanh chip bật/tắt nhiều chỉ báo kỹ thuật (`MA`, `EMA`, `BOLL`, `RSI`, `MACD`). |
 | `CorporateActionCalendar` | [CorporateActionCalendar.tsx](./layout/CorporateActionCalendar.tsx) | `events`, `monthLabel`, `onSelectSymbol` | Lịch sự kiện quyền cổ tức tiền/cổ phiếu và họp ĐHĐCĐ theo ngày GDKHQ. |
+| `DateTimeRangePicker` | [DateTimeRangePicker.tsx](./layout/DateTimeRangePicker.tsx) | `value`, `onChange`, `includeTime`, `presets`, `minDate`, `maxDate`, `visible` | Bộ chọn khoảng thời gian **Từ lúc → Đến lúc** đầy đủ ngày/tháng/năm + giờ:phút, hỗ trợ preset nhanh, đổi tháng/năm trực tiếp, lưới chọn giờ/phút và tự động giữ `start <= end`. |
 | `InAppSupportChat` | [InAppSupportChat.tsx](./layout/InAppSupportChat.tsx) | `messages`, `agentName`, `onSendMessage`, `onAttachOrder`, `onAttachImage` | Giao diện chat CSKH 2 chiều hỗ trợ thẻ đính kèm lệnh/ảnh và ô nhập có `KeyboardAvoidingView`. |
 
 ---
