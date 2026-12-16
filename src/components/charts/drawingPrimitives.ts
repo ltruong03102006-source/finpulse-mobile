@@ -553,6 +553,9 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
       attached: function (p) {
         param = p;
         computeCoords();
+        if (param && param.requestUpdate) {
+          param.requestUpdate();
+        }
       },
       detached: function () {
         param = null;
@@ -592,6 +595,7 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
               return 'top';
             },
             renderer: function () {
+              computeCoords();
               var theme = ctxState.getTheme();
               var isSelected = ctxState.getSelectedId() === item.id;
               var isDraft = Boolean(item.isDraft);
@@ -827,6 +831,8 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
       var hidden = false;
       var attachedPrimitives = [];
       var draftPrimitive = null;
+      var dragGesture = null;
+      var suppressClickUntil = 0;
 
       var ctxState = {
         getTheme: opts.getTheme,
@@ -939,24 +945,80 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
         return best;
       }
 
-      function resolveAnchorFromParam(param) {
-        if (!param || !param.point || !attachedSeries) return null;
-        var price = attachedSeries.coordinateToPrice(param.point.y);
+      function getPaneZeroBounds() {
+        var chart = opts.getChart();
+        if (!chart) return null;
+        try {
+          var p0 = chart.panes && chart.panes()[0];
+          var h = p0 && p0.getHeight ? p0.getHeight() : null;
+          var sz = chart.paneSize ? chart.paneSize(0) : null;
+          return {
+            width: sz && sz.width > 0 ? sz.width : 10000,
+            height: h && h > 0 ? h : sz && sz.height > 0 ? sz.height : 10000,
+          };
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function resolveAnchorFromPoint(x, y, explicitTime) {
+        if (!attachedSeries) return null;
+        var bounds = getPaneZeroBounds();
+        var clampedX = bounds ? Math.max(0, Math.min(bounds.width - 1, x)) : x;
+        var clampedY = bounds ? Math.max(0, Math.min(bounds.height - 1, y)) : y;
+        var price = attachedSeries.coordinateToPrice(clampedY);
         if (price == null || !isFinite(price)) return null;
-        var t = opts.normalizeTime(param.time);
-        if (t == null) {
-          var chart = opts.getChart();
-          var coordTime = chart.timeScale().coordinateToTime(param.point.x);
+        var chart = opts.getChart();
+        var bars = opts.getBars();
+        var t = explicitTime != null ? opts.normalizeTime(explicitTime) : null;
+        if (t == null && chart) {
+          var coordTime = chart.timeScale().coordinateToTime(clampedX);
           t = opts.normalizeTime(coordTime);
         }
-        if (t == null) {
-          var bars = opts.getBars();
-          if (bars.length > 0) {
-            t = param.point.x < 40 ? bars[0].time : bars[bars.length - 1].time;
+        if (t == null && chart && bars.length > 0) {
+          var logical = chart.timeScale().coordinateToLogical(clampedX);
+          if (logical != null && isFinite(logical)) {
+            var idx = Math.max(0, Math.min(bars.length - 1, Math.round(logical)));
+            t = bars[idx].time;
           }
+        }
+        if (t == null && bars.length > 0) {
+          t = clampedX < 40 ? bars[0].time : bars[bars.length - 1].time;
         }
         if (t == null) return null;
         return { time: t, price: snapPriceToBar(t, Number(price)) };
+      }
+
+      function resolveAnchorFromParam(param) {
+        if (!param || !param.point || !attachedSeries) return null;
+        if (typeof param.paneIndex === 'number' && param.paneIndex !== 0) {
+          return null;
+        }
+        return resolveAnchorFromPoint(param.point.x, param.point.y, param.time);
+      }
+
+      function isTwoPointTool(tool) {
+        return (
+          tool === 'TRENDLINE' ||
+          tool === 'RECTANGLE' ||
+          tool === 'PRICE_RANGE' ||
+          tool === 'RULER'
+        );
+      }
+
+      function commitTwoPoint(p1, p2) {
+        var newTwoPt = {
+          id: 'draw-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+          tool: activeTool,
+          points: [p1, p2],
+        };
+        draftStart = null;
+        draftHover = null;
+        drawings = drawings.concat([newTwoPt]);
+        selectedId = newTwoPt.id;
+        rebuildPrimitives();
+        opts.postOut({ type: 'DRAWING_DRAFT', step: 0, tool: activeTool });
+        opts.postOut({ type: 'DRAWINGS_CHANGE', drawings: drawings });
       }
 
       return {
@@ -1004,10 +1066,7 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
           if (
             locked ||
             !draftStart ||
-            (activeTool !== 'TRENDLINE' &&
-              activeTool !== 'RECTANGLE' &&
-              activeTool !== 'PRICE_RANGE' &&
-              activeTool !== 'RULER')
+            !isTwoPointTool(activeTool)
           ) {
             return;
           }
@@ -1016,8 +1075,50 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
           draftHover = hoverAnchor;
           rebuildPrimitives();
         },
+        handlePointerDown: function (x, y) {
+          if (locked || hidden || !attachedSeries || !isTwoPointTool(activeTool)) {
+            dragGesture = null;
+            return;
+          }
+          if (draftStart) return;
+          var bounds = getPaneZeroBounds();
+          if (bounds && (y > bounds.height || x > bounds.width)) {
+            dragGesture = null;
+            return;
+          }
+          var startAnchor = resolveAnchorFromPoint(x, y, null);
+          if (!startAnchor) return;
+          dragGesture = {
+            x: x,
+            y: y,
+            anchor: startAnchor,
+            isDragging: false,
+          };
+        },
+        handlePointerMove: function (x, y) {
+          if (!dragGesture || locked || !isTwoPointTool(activeTool)) return;
+          var dist = Math.hypot(x - dragGesture.x, y - dragGesture.y);
+          if (!dragGesture.isDragging && dist < 14) return;
+          dragGesture.isDragging = true;
+          var moveAnchor = resolveAnchorFromPoint(x, y, null);
+          if (!moveAnchor) return;
+          draftStart = dragGesture.anchor;
+          draftHover = moveAnchor;
+          rebuildPrimitives();
+        },
+        handlePointerUp: function (x, y) {
+          if (!dragGesture) return;
+          var g = dragGesture;
+          dragGesture = null;
+          if (!g.isDragging || locked || !isTwoPointTool(activeTool)) return;
+          var endAnchor = resolveAnchorFromPoint(x, y, null) || draftHover || g.anchor;
+          suppressClickUntil = Date.now() + 260;
+          commitTwoPoint(g.anchor, endAnchor);
+        },
         handleClick: function (param) {
           if (!attachedSeries || !param || !param.point) return;
+          if (Date.now() < suppressClickUntil) return;
+          if (typeof param.paneIndex === 'number' && param.paneIndex !== 0) return;
 
           if (activeTool === 'NONE' || locked) {
             if (locked || hidden) return;
@@ -1087,30 +1188,14 @@ export function buildDrawingPrimitivesRuntimeScript(): string {
             return;
           }
 
-          if (
-            activeTool === 'TRENDLINE' ||
-            activeTool === 'RECTANGLE' ||
-            activeTool === 'PRICE_RANGE' ||
-            activeTool === 'RULER'
-          ) {
+          if (isTwoPointTool(activeTool)) {
             if (!draftStart) {
               draftStart = anchor;
               draftHover = anchor;
               rebuildPrimitives();
               opts.postOut({ type: 'DRAWING_DRAFT', step: 1, tool: activeTool });
             } else {
-              var newTwoPt = {
-                id: 'draw-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-                tool: activeTool,
-                points: [draftStart, anchor],
-              };
-              draftStart = null;
-              draftHover = null;
-              drawings = drawings.concat([newTwoPt]);
-              selectedId = newTwoPt.id;
-              rebuildPrimitives();
-              opts.postOut({ type: 'DRAWING_DRAFT', step: 0, tool: activeTool });
-              opts.postOut({ type: 'DRAWINGS_CHANGE', drawings: drawings });
+              commitTwoPoint(draftStart, anchor);
             }
           }
         },

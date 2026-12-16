@@ -111,6 +111,53 @@ export function formatCompactVolume(
   return Math.round(num).toString();
 }
 
+function stripTrailingZeros(fixedStr: string): string {
+  return fixedStr.replace(/\.?0+$/, '');
+}
+
+/**
+ * Formats chart right-axis and Volume HUD values concisely:
+ * 0 -> '0', >=1e9 -> '1.2b', >=1e6 -> '5m', >=1e3 (volume) -> '500k',
+ * prices <1M keep thousands separators ('20,000' or '1,284.62').
+ */
+export function formatCompactAxisValue(
+  value: number | string | null | undefined,
+  isVolume = false,
+  options: { decimalsForPrice?: boolean; fallback?: string } = {}
+): string {
+  const { decimalsForPrice = false, fallback = '--' } = options;
+  const big = toBigSafe(value);
+  if (!big) {
+    return fallback;
+  }
+  const n = big.toNumber();
+  if (!Number.isFinite(n)) {
+    return fallback;
+  }
+  if (n === 0 || Math.abs(n) < 1e-9) {
+    return '0';
+  }
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000_000) {
+    return `${stripTrailingZeros((n / 1e9).toFixed(2))}b`;
+  }
+  if (abs >= 1_000_000) {
+    return `${stripTrailingZeros((n / 1e6).toFixed(2))}m`;
+  }
+  if (isVolume) {
+    if (abs >= 1_000) {
+      return `${stripTrailingZeros((n / 1e3).toFixed(1))}k`;
+    }
+    return String(Math.round(n));
+  }
+  if (decimalsForPrice || abs < 500) {
+    const fixed = n.toFixed(2);
+    const [intPart, decPart] = fixed.split('.');
+    return `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decPart}`;
+  }
+  return Math.round(n).toLocaleString('en-US');
+}
+
 export function formatSignedChange(
   value: number | string | null | undefined,
   options: { unit?: 'vnd' | 'thousand'; fallback?: string } = {}

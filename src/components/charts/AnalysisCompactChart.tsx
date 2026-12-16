@@ -33,7 +33,7 @@ import type {
 } from '../types/uiModels';
 import {
   extractShortTicker,
-  formatCompactVolume,
+  formatCompactAxisValue,
   formatSignedChange,
   formatSignedPercent,
   formatStockPrice,
@@ -816,7 +816,7 @@ export function AnalysisCompactChart({
                 ]}
                 maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
               >
-                {formatCompactVolume(activeBar.volume)}
+                {formatCompactAxisValue(activeBar.volume, true)}
               </Text>
               <Text
                 style={[
@@ -826,7 +826,7 @@ export function AnalysisCompactChart({
                 ]}
                 maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
               >
-                {`MA20 ${volMa20Val !== null ? formatCompactVolume(volMa20Val) : '--'}`}
+                {`MA20 ${volMa20Val !== null ? formatCompactAxisValue(volMa20Val, true) : '--'}`}
               </Text>
             </HStack>
           </View>

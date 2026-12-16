@@ -142,6 +142,9 @@ function buildOfflineChartHtml(
     var watermarkPlugin = null;
     var currentShowGrid = true;
     var currentPanEnabled = true;
+    var currentDrawingTool = 'NONE';
+    var currentDrawingsLocked = false;
+    var currentHasDecimals = false;
     var currentWatermark = '';
 
     var overlaySeries = {
@@ -193,21 +196,42 @@ function buildOfflineChartHtml(
       };
     }
 
-    function formatVnPrice(price) {
-      var n = Number(price);
+    function stripTrailingZeros(fixedStr) {
+      return String(fixedStr).replace(/\.?0+$/, '');
+    }
+
+    function formatCompactAxisValue(val, isVolume) {
+      var n = Number(val);
       if (!isFinite(n)) return '';
-      if (Math.abs(n) >= 1000) {
-        return Math.round(n).toLocaleString('en-US');
+      if (n === 0 || Math.abs(n) < 1e-9) return '0';
+      var abs = Math.abs(n);
+      if (abs >= 1000000000) {
+        return stripTrailingZeros((n / 1000000000).toFixed(2)) + 'b';
       }
-      return n.toFixed(2);
+      if (abs >= 1000000) {
+        return stripTrailingZeros((n / 1000000).toFixed(2)) + 'm';
+      }
+      if (isVolume) {
+        if (abs >= 1000) {
+          return stripTrailingZeros((n / 1000).toFixed(1)) + 'k';
+        }
+        return String(Math.round(n));
+      }
+      if (currentHasDecimals || abs < 500) {
+        return n.toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      }
+      return Math.round(n).toLocaleString('en-US');
+    }
+
+    function formatVnPrice(price) {
+      return formatCompactAxisValue(price, false);
     }
 
     function formatCompactVol(val) {
-      var n = Number(val);
-      if (!isFinite(n)) return '';
-      if (Math.abs(n) >= 1000000) return (n / 1000000).toFixed(2) + 'M';
-      if (Math.abs(n) >= 1000) return (n / 1000).toFixed(1) + 'K';
-      return String(Math.round(n));
+      return formatCompactAxisValue(val, true);
     }
 
     function formatDecimal(val) {
@@ -328,7 +352,9 @@ function buildOfflineChartHtml(
       },
       localization: {
         locale: 'vi-VN',
-        priceFormatter: formatVnPrice,
+        priceFormatter: function (val) {
+          return formatCompactAxisValue(val, false);
+        },
         timeFormatter: function (time) {
           return formatUtcPlus7Tooltip(time);
         },
@@ -472,7 +498,13 @@ function buildOfflineChartHtml(
           lastValueVisible: true,
           crosshairMarkerVisible: true,
           crosshairMarkerRadius: 4,
-          priceFormat: { type: 'custom', formatter: formatVnPrice, minMove: 1 },
+          priceFormat: {
+            type: 'custom',
+            minMove: 1,
+            formatter: function (val) {
+              return formatCompactAxisValue(val, false);
+            },
+          },
         }, 0);
       } else {
         chart.priceScale('right').applyOptions({
@@ -487,13 +519,25 @@ function buildOfflineChartHtml(
           wickDownColor: theme.down,
           priceLineVisible: true,
           lastValueVisible: true,
-          priceFormat: { type: 'custom', formatter: formatVnPrice, minMove: 1 },
+          priceFormat: {
+            type: 'custom',
+            minMove: 1,
+            formatter: function (val) {
+              return formatCompactAxisValue(val, false);
+            },
+          },
         }, 0);
       }
 
       if (nextSeparate) {
         volumeSeries = chart.addSeries(LWC.HistogramSeries, {
-          priceFormat: { type: 'custom', formatter: formatCompactVol, minMove: 1 },
+          priceFormat: {
+            type: 'custom',
+            minMove: 1,
+            formatter: function (val) {
+              return formatCompactAxisValue(val, true);
+            },
+          },
           lastValueVisible: false,
           priceLineVisible: false,
         }, 1);
@@ -505,11 +549,23 @@ function buildOfflineChartHtml(
           lastValueVisible: false,
           priceLineVisible: false,
           crosshairMarkerVisible: false,
-          priceFormat: { type: 'custom', formatter: formatCompactVol, minMove: 1 },
+          priceFormat: {
+            type: 'custom',
+            minMove: 1,
+            formatter: function (val) {
+              return formatCompactAxisValue(val, true);
+            },
+          },
         }, 1);
       } else if (mode === 'candle') {
         volumeSeries = chart.addSeries(LWC.HistogramSeries, {
-          priceFormat: { type: 'volume' },
+          priceFormat: {
+            type: 'custom',
+            minMove: 1,
+            formatter: function (val) {
+              return formatCompactAxisValue(val, true);
+            },
+          },
           priceScaleId: '',
           lastValueVisible: false,
           priceLineVisible: false,
@@ -807,6 +863,12 @@ function buildOfflineChartHtml(
 
     function renderAllData(bars, mode, refPrice, separateVolume, indicators, markers, fitContent) {
       currentBars = Array.isArray(bars) ? bars : [];
+      currentHasDecimals = currentBars.some(function (b) {
+        return (
+          Math.abs(b.close - Math.round(b.close)) > 0.001 ||
+          Math.abs(b.open - Math.round(b.open)) > 0.001
+        );
+      });
       if (refPrice !== undefined) {
         currentRefPrice = refPrice;
       }
@@ -877,6 +939,11 @@ function buildOfflineChartHtml(
     }
 
     function applyGridAndPan() {
+      var allowChartDrag =
+        currentPanEnabled &&
+        (currentDrawingsLocked ||
+          currentDrawingTool === 'NONE' ||
+          currentDrawingTool === 'HORIZONTAL_LINE');
       chart.applyOptions({
         grid: {
           vertLines: {
@@ -890,8 +957,8 @@ function buildOfflineChartHtml(
         },
         handleScroll: {
           mouseWheel: currentPanEnabled,
-          pressedMouseMove: currentPanEnabled,
-          horzTouchDrag: currentPanEnabled,
+          pressedMouseMove: allowChartDrag,
+          horzTouchDrag: allowChartDrag,
           vertTouchDrag: false,
         },
         handleScale: {
@@ -1004,6 +1071,12 @@ function buildOfflineChartHtml(
         if (cmd.payload.panEnabled !== undefined) {
           currentPanEnabled = Boolean(cmd.payload.panEnabled);
         }
+        if (cmd.payload.drawingTool !== undefined) {
+          currentDrawingTool = cmd.payload.drawingTool || 'NONE';
+        }
+        if (cmd.payload.drawingsLocked !== undefined) {
+          currentDrawingsLocked = Boolean(cmd.payload.drawingsLocked);
+        }
         applyGridAndPan();
         if (cmd.payload.watermarkText !== undefined) {
           applyWatermark(cmd.payload.watermarkText);
@@ -1088,6 +1161,8 @@ function buildOfflineChartHtml(
       } else if (cmd.type === 'SET_MARKERS') {
         applyMarkers(cmd.payload.markers);
       } else if (cmd.type === 'SET_DRAWING_TOOL') {
+        currentDrawingTool = cmd.payload.tool || 'NONE';
+        applyGridAndPan();
         if (drawingCtrl) {
           drawingCtrl.setTool(cmd.payload.tool);
         }
@@ -1100,6 +1175,8 @@ function buildOfflineChartHtml(
           drawingCtrl.setMagnet(cmd.payload.enabled);
         }
       } else if (cmd.type === 'SET_DRAWING_LOCKED') {
+        currentDrawingsLocked = Boolean(cmd.payload.locked);
+        applyGridAndPan();
         if (drawingCtrl) {
           drawingCtrl.setLocked(cmd.payload.locked);
         }
@@ -1247,6 +1324,68 @@ function buildOfflineChartHtml(
       if (drawingCtrl) {
         drawingCtrl.handleClick(param);
       }
+    });
+
+    if (chart.subscribeDblClick) {
+      chart.subscribeDblClick(function (param) {
+        if (drawingCtrl) {
+          drawingCtrl.handleClick(param);
+        }
+      });
+    }
+
+    function getLocalPoint(clientX, clientY) {
+      var rect = el.getBoundingClientRect();
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+      };
+    }
+
+    el.addEventListener(
+      'touchstart',
+      function (ev) {
+        if (!drawingCtrl || !ev.touches || ev.touches.length !== 1) return;
+        var pt = getLocalPoint(ev.touches[0].clientX, ev.touches[0].clientY);
+        drawingCtrl.handlePointerDown(pt.x, pt.y);
+      },
+      { passive: true }
+    );
+    el.addEventListener(
+      'touchmove',
+      function (ev) {
+        if (!drawingCtrl || !ev.touches || ev.touches.length !== 1) return;
+        var pt = getLocalPoint(ev.touches[0].clientX, ev.touches[0].clientY);
+        drawingCtrl.handlePointerMove(pt.x, pt.y);
+      },
+      { passive: true }
+    );
+    el.addEventListener(
+      'touchend',
+      function (ev) {
+        if (!drawingCtrl || !ev.changedTouches || !ev.changedTouches[0]) return;
+        var pt = getLocalPoint(
+          ev.changedTouches[0].clientX,
+          ev.changedTouches[0].clientY
+        );
+        drawingCtrl.handlePointerUp(pt.x, pt.y);
+      },
+      { passive: true }
+    );
+    el.addEventListener('mousedown', function (ev) {
+      if (!drawingCtrl || ev.button !== 0) return;
+      var pt = getLocalPoint(ev.clientX, ev.clientY);
+      drawingCtrl.handlePointerDown(pt.x, pt.y);
+    });
+    el.addEventListener('mousemove', function (ev) {
+      if (!drawingCtrl) return;
+      var pt = getLocalPoint(ev.clientX, ev.clientY);
+      drawingCtrl.handlePointerMove(pt.x, pt.y);
+    });
+    window.addEventListener('mouseup', function (ev) {
+      if (!drawingCtrl) return;
+      var pt = getLocalPoint(ev.clientX, ev.clientY);
+      drawingCtrl.handlePointerUp(pt.x, pt.y);
     });
 
     chart.subscribeCrosshairMove(function (param) {
@@ -1574,10 +1713,14 @@ export const TradingChartCanvas = forwardRef<
       sendCommand({ type: 'SET_THEME', payload: { theme } });
     }
 
+    let didFullReset = false;
+    let didIncrementalTick = false;
+
     if (
       prev.mode !== mode ||
       prev.separateVolumePane !== separateVolumePane
     ) {
+      didFullReset = true;
       sendCommand({
         type: 'SET_DATA',
         payload: {
@@ -1610,6 +1753,7 @@ export const TradingChartCanvas = forwardRef<
       prev.referencePrice === normalizedRef &&
       isIncrementalTick(prev.bars, bars)
     ) {
+      didIncrementalTick = true;
       const latest = bars[bars.length - 1];
       sendCommand({
         type: 'UPDATE_TICK',
@@ -1632,6 +1776,7 @@ export const TradingChartCanvas = forwardRef<
       prev.bars !== bars ||
       prev.referencePrice !== normalizedRef
     ) {
+      didFullReset = true;
       sendCommand({
         type: 'SET_DATA',
         payload: {
@@ -1660,11 +1805,13 @@ export const TradingChartCanvas = forwardRef<
           fitContent: true,
         },
       });
-    } else {
-      if (prev.indicators !== indicators && indicators) {
+    }
+
+    if (!didFullReset) {
+      if (!didIncrementalTick && prev.indicators !== indicators && indicators) {
         sendCommand({ type: 'SET_INDICATORS', payload: { indicators } });
       }
-      if (prev.markers !== markers && markers) {
+      if (!didIncrementalTick && prev.markers !== markers && markers) {
         sendCommand({ type: 'SET_MARKERS', payload: { markers } });
       }
       if (prev.drawings !== drawings && drawings !== undefined) {

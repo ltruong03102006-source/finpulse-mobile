@@ -34,7 +34,7 @@ import {
 import type { CandleDatum, TechnicalIndicatorKey } from '../types/uiModels';
 import {
   extractShortTicker,
-  formatCompactVolume,
+  formatCompactAxisValue,
   formatSignedChange,
   formatSignedPercent,
   formatStockPrice,
@@ -201,6 +201,30 @@ export function FullScreenTradingChart({
   const canvasRef = useRef<TradingChartCanvasHandle | null>(null);
 
   const shortSymbol = extractShortTicker(symbol);
+  const isIndexSymbol = /^(VN-INDEX|VN30|HNX-INDEX|UPCOM-INDEX)$/i.test(
+    shortSymbol
+  );
+  const formatChartNum = useCallback(
+    (v: number) => {
+      if (!Number.isFinite(v)) return '--';
+      if (!isIndexSymbol) return formatStockPrice(v);
+      const fixed = v.toFixed(2);
+      const [intPart, decPart] = fixed.split('.');
+      return `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decPart}`;
+    },
+    [isIndexSymbol]
+  );
+  const formatChartDelta = useCallback(
+    (d: number) => {
+      if (!Number.isFinite(d)) return '--';
+      if (!isIndexSymbol) return formatSignedChange(Math.round(d));
+      const fixed = Math.abs(d).toFixed(2);
+      const [intPart, decPart] = fixed.split('.');
+      const withComma = `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decPart}`;
+      return d > 0 ? `+${withComma}` : d < 0 ? `-${withComma}` : '0.00';
+    },
+    [isIndexSymbol]
+  );
   const displayTimeframe = canonicalFullTimeframe(timeframe);
   const tabSymbols = useMemo(() => {
     if (openSymbols && openSymbols.length > 0) return openSymbols;
@@ -929,7 +953,7 @@ export function FullScreenTradingChart({
                 numberOfLines={2}
                 maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
               >
-                {`O ${formatStockPrice(activeBar.open)}  H ${formatStockPrice(activeBar.high)}  L ${formatStockPrice(activeBar.low)}  C ${formatStockPrice(activeBar.close)} `}
+                {`O ${formatChartNum(activeBar.open)}  H ${formatChartNum(activeBar.high)}  L ${formatChartNum(activeBar.low)}  C ${formatChartNum(activeBar.close)} `}
                 <Text
                   style={[
                     typeScale.micro,
@@ -938,7 +962,7 @@ export function FullScreenTradingChart({
                   ]}
                   maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                 >
-                  {`${formatSignedChange(Math.round(delta))} (${formatSignedPercent(deltaPct)})`}
+                  {`${formatChartDelta(delta)} (${formatSignedPercent(deltaPct)})`}
                 </Text>
               </Text>
 
@@ -960,7 +984,7 @@ export function FullScreenTradingChart({
                       ]}
                       maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                     >
-                      {`MA20 ${formatStockPrice(Math.round(computedSeries.sma20[activeIdx] as number))}`}
+                      {`MA20 ${formatChartNum(computedSeries.sma20[activeIdx] as number)}`}
                     </Text>
                   ) : null}
                   {activeIndicators.includes('MA50') &&
@@ -977,7 +1001,7 @@ export function FullScreenTradingChart({
                       ]}
                       maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                     >
-                      {`MA50 ${formatStockPrice(Math.round(computedSeries.sma50[activeIdx] as number))}`}
+                      {`MA50 ${formatChartNum(computedSeries.sma50[activeIdx] as number)}`}
                     </Text>
                   ) : null}
                   {activeIndicators.includes('EMA') &&
@@ -994,7 +1018,7 @@ export function FullScreenTradingChart({
                       ]}
                       maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                     >
-                      {`EMA12 ${formatStockPrice(Math.round(computedSeries.ema12[activeIdx] as number))}`}
+                      {`EMA12 ${formatChartNum(computedSeries.ema12[activeIdx] as number)}`}
                     </Text>
                   ) : null}
                   {activeIndicators.includes('BOLL') &&
@@ -1011,7 +1035,7 @@ export function FullScreenTradingChart({
                       ]}
                       maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                     >
-                      {`BOLL ${formatStockPrice(Math.round(computedSeries.boll.upper[activeIdx] as number))}/${formatStockPrice(Math.round((computedSeries.boll.lower[activeIdx] ?? 0) as number))}`}
+                      {`BOLL ${formatChartNum(computedSeries.boll.upper[activeIdx] as number)}/${formatChartNum((computedSeries.boll.lower[activeIdx] ?? 0) as number)}`}
                     </Text>
                   ) : null}
                 </HStack>
@@ -1049,7 +1073,7 @@ export function FullScreenTradingChart({
                   ]}
                   maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                 >
-                  {formatCompactVolume(activeBar.volume)}
+                  {formatCompactAxisValue(activeBar.volume, true)}
                 </Text>
                 <Text
                   style={[
@@ -1063,7 +1087,7 @@ export function FullScreenTradingChart({
                   ]}
                   maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
                 >
-                  {`MA20 ${volMa20Val !== null ? formatCompactVolume(volMa20Val) : '--'}`}
+                  {`MA20 ${volMa20Val !== null ? formatCompactAxisValue(volMa20Val, true) : '--'}`}
                 </Text>
               </HStack>
             </View>
