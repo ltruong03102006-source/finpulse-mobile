@@ -7,6 +7,11 @@ import type {
 import { extractTicker } from '@/utils/formatters';
 import { sanitizePayload } from '@/utils/sanitizeBrand';
 
+/**
+ * Local Mock-Only mode flag: keeps VPBankS REST dormant without network requests.
+ */
+const VPBANKS_REST_DORMANT = true;
+
 const DEFAULT_API_BASE_URL = 'https://neoapi.vpbanks.com.vn/neo-api';
 const DEFAULT_AUTH_URL = 'https://external.vpbanks.com.vn/auth/token';
 
@@ -195,8 +200,12 @@ class VpbankRestService {
 
   /**
    * Returns true if either login credentials or a static JWT token is configured in .env.
+   * Disabled in Mock-Only mode so no external REST requests are issued.
    */
   public hasAuthConfig(): boolean {
+    if (VPBANKS_REST_DORMANT) {
+      return false;
+    }
     const { username, password, staticToken } = this.getEnvCredentials();
     return Boolean((username && password) || staticToken);
   }
@@ -207,6 +216,9 @@ class VpbankRestService {
   public async getValidAccessToken(
     forceRefresh = false
   ): Promise<string | null> {
+    if (VPBANKS_REST_DORMANT) {
+      return null;
+    }
     const { username, password, staticToken } = this.getEnvCredentials();
 
     if (

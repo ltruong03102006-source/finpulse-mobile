@@ -17,6 +17,11 @@ import { marketApi } from './mockApi';
 import type { IVpbankWsService } from './types';
 import { vpbankRestService } from './vpbankRestService';
 
+/**
+ * Mock-Only dormant guard: prevents opening live VPBankS WebSocket connections.
+ */
+const VPBANKS_WS_DORMANT = true;
+
 const DEFAULT_VPBANKS_WS_URL =
   'wss://neoapi.vpbanks.com.vn/stock-stream/broker';
 const HEARTBEAT_INTERVAL_MS = 25_000;
@@ -104,7 +109,7 @@ class VpbankWsService implements IVpbankWsService {
       return;
     }
 
-    if (mode === 'mock') {
+    if (VPBANKS_WS_DORMANT || mode === 'mock') {
       this.startMockStream();
       return;
     }
@@ -134,6 +139,10 @@ class VpbankWsService implements IVpbankWsService {
   }
 
   private openWebSocketWithToken(token: string): void {
+    if (VPBANKS_WS_DORMANT) {
+      this.startMockStream();
+      return;
+    }
     const store = useLiveQuoteStore.getState();
 
     if (
