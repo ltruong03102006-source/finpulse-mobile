@@ -14,24 +14,42 @@ import {
   type GlobalSearchResultItem,
   useSemanticTokens,
 } from '@/components';
-import { getMockOhlcvBarsForTimeframe } from '@/data';
+import {
+  getMockOhlcvBarsForTimeframe,
+  isMarketIndexCode,
+} from '@/data';
 import { useFinPulseMockStore } from '@/store';
 
 function resolveCanonicalSymbol(
   rawParam: string | undefined,
-  tickers: Array<{ symbol: string; ticker: string }>
+  tickers: Array<{ symbol: string; ticker: string }>,
+  marketIndices: Array<{ code: string; label: string }>
 ): string {
   const decoded = rawParam ? decodeURIComponent(rawParam).trim() : '';
   if (!decoded) {
     return tickers[0]?.symbol ?? 'HOSE:FPT';
   }
+  const upper = decoded.toUpperCase();
+  const matchedIdx = marketIndices.find(
+    (idx) => idx.code.toUpperCase() === upper || idx.label.toUpperCase() === upper
+  );
+  if (matchedIdx) return matchedIdx.code;
+  if (isMarketIndexCode(upper)) return upper;
+
   const exact = tickers.find((t) => t.symbol === decoded);
   if (exact) return exact.symbol;
   const byShort = tickers.find(
-    (t) => t.ticker.toUpperCase() === decoded.toUpperCase()
+    (t) => t.ticker.toUpperCase() === upper
   );
   if (byShort) return byShort.symbol;
-  return decoded.includes(':') ? decoded : `HOSE:${decoded.toUpperCase()}`;
+  return decoded.includes(':') ? decoded : `HOSE:${upper}`;
+}
+
+function getIndexExchange(code: string): 'HOSE' | 'HNX' | 'UPCOM' {
+  const u = code.toUpperCase();
+  if (u === 'HNX-INDEX') return 'HNX';
+  if (u === 'UPCOM-INDEX') return 'UPCOM';
+  return 'HOSE';
 }
 
 export default function FullScreenChartRouteScreen() {
@@ -42,6 +60,7 @@ export default function FullScreenChartRouteScreen() {
     timeframe?: string;
   }>();
 
+  const marketIndices = useFinPulseMockStore((s) => s.marketIndices);
   const tickers = useFinPulseMockStore((s) => s.tickers);
   const sessionPhase = useFinPulseMockStore((s) => s.sessionPhase);
   const chartOpenSymbols = useFinPulseMockStore((s) => s.chartOpenSymbols);
@@ -63,8 +82,8 @@ export default function FullScreenChartRouteScreen() {
   );
 
   const routeSymbol = useMemo(
-    () => resolveCanonicalSymbol(params.symbol, tickers),
-    [params.symbol, tickers]
+    () => resolveCanonicalSymbol(params.symbol, tickers, marketIndices),
+    [params.symbol, tickers, marketIndices]
   );
 
   const [activeSymbol, setActiveSymbol] = useState<string>(routeSymbol);
@@ -89,12 +108,25 @@ export default function FullScreenChartRouteScreen() {
     }
   }, [routeSymbol, openChartSymbol, params.timeframe, setChartTimeframe]);
 
+  const activeIndex = useMemo(
+    () =>
+      marketIndices.find(
+        (idx) => idx.code.toUpperCase() === activeSymbol.toUpperCase()
+      ) ?? null,
+    [marketIndices, activeSymbol]
+  );
+
+  const isIndex = Boolean(activeIndex || isMarketIndexCode(activeSymbol));
+
   const activeTicker = useMemo(
     () => tickers.find((t) => t.symbol === activeSymbol) ?? tickers[0],
     [tickers, activeSymbol]
   );
 
   const exchange = useMemo(() => {
+    if (isIndex) {
+      return getIndexExchange(activeSymbol);
+    }
     if (activeTicker?.symbol === activeSymbol) {
       return normalizeExchangeCode(activeTicker.exchange);
     }
@@ -102,41 +134,53 @@ export default function FullScreenChartRouteScreen() {
       ? activeSymbol.split(':')[0]
       : 'HOSE';
     return normalizeExchangeCode(prefix);
-  }, [activeSymbol, activeTicker]);
+  }, [isIndex, activeSymbol, activeTicker]);
 
   const livePriceRef = useRef<number>(
-    Number(activeTicker?.price ?? activeTicker?.refPrice ?? 50_000)
+    activeIndex
+      ? activeIndex.value
+      : Number(activeTicker?.price ?? activeTicker?.refPrice ?? 50_000)
   );
-  const refPrice = Number(
-    activeTicker?.symbol === activeSymbol
-      ? (activeTicker.refPrice ?? activeTicker.price ?? 50_000)
-      : livePriceRef.current
-  );
+  const refPrice = activeIndex
+    ? activeIndex.refValue
+    : Number(
+        activeTicker?.symbol === activeSymbol
+          ? (activeTicker.refPrice ?? activeTicker.price ?? 50_000)
+          : livePriceRef.current
+      );
   const bands = useMemo(
     () => computePriceBands(refPrice, exchange),
     [refPrice, exchange]
   );
-  const ceilPrice = Number(
-    activeTicker?.symbol === activeSymbol
-      ? (activeTicker.ceilPrice ?? bands?.ceiling ?? refPrice)
-      : (bands?.ceiling ?? refPrice)
-  );
-  const floorPrice = Number(
-    activeTicker?.symbol === activeSymbol
-      ? (activeTicker.floorPrice ?? bands?.floor ?? refPrice)
-      : (bands?.floor ?? refPrice)
-  );
+  const ceilPrice = isIndex
+    ? Math.round(refPrice * 1.07 * 100) / 100
+    : Number(
+        activeTicker?.symbol === activeSymbol
+          ? (activeTicker.ceilPrice ?? bands?.ceiling ?? refPrice)
+          : (bands?.ceiling ?? refPrice)
+      );
+  const floorPrice = isIndex
+    ? Math.round(refPrice * 0.93 * 100) / 100
+    : Number(
+        activeTicker?.symbol === activeSymbol
+          ? (activeTicker.floorPrice ?? bands?.floor ?? refPrice)
+          : (bands?.floor ?? refPrice)
+      );
 
   // Keep base OHLCV bars stable per (symbol, timeframe) so 500ms live ticks trigger series.update() instead of full reloads
   const seedPriceForBarsRef = useRef(
-    Number(activeTicker?.price ?? activeTicker?.refPrice ?? 50_000)
+    activeIndex
+      ? activeIndex.value
+      : Number(activeTicker?.price ?? activeTicker?.refPrice ?? 50_000)
   );
   useEffect(() => {
-    seedPriceForBarsRef.current = Number(
-      activeTicker?.symbol === activeSymbol
-        ? (activeTicker.price ?? activeTicker.refPrice ?? 50_000)
-        : 50_000
-    );
+    seedPriceForBarsRef.current = activeIndex
+      ? activeIndex.value
+      : Number(
+          activeTicker?.symbol === activeSymbol
+            ? (activeTicker.price ?? activeTicker.refPrice ?? 50_000)
+            : 50_000
+        );
   }, [activeSymbol, chartTimeframe]);
 
   const baseBars = useMemo(
@@ -167,13 +211,18 @@ export default function FullScreenChartRouteScreen() {
 
   // Keep latest store price available without restarting interval
   useEffect(() => {
-    if (activeTicker?.symbol === activeSymbol && activeTicker.price != null) {
+    if (activeIndex) {
+      livePriceRef.current = activeIndex.value;
+    } else if (
+      activeTicker?.symbol === activeSymbol &&
+      activeTicker.price != null
+    ) {
       const px = Number(activeTicker.price);
       if (Number.isFinite(px) && px > 0) {
         livePriceRef.current = px;
       }
     }
-  }, [activeTicker?.symbol, activeTicker?.price, activeSymbol]);
+  }, [activeIndex, activeTicker?.symbol, activeTicker?.price, activeSymbol]);
 
   useEffect(() => {
     if (sessionPhase === 'CLOSED' || sessionPhase === 'OFFLINE') {
@@ -185,19 +234,24 @@ export default function FullScreenChartRouteScreen() {
       if (!cur) return;
       step += 1;
       const dir: 1 | -1 = (step + activeSymbol.length) % 3 === 0 ? -1 : 1;
-      const candidate = roundToValidTick(
-        stepPriceByTick(cur.close, exchange, dir),
-        exchange,
-        'nearest'
-      );
+      const candidate = isIndex
+        ? Math.round((cur.close + dir * (0.06 + (step % 4) * 0.04)) * 100) / 100
+        : roundToValidTick(
+            stepPriceByTick(cur.close, exchange, dir),
+            exchange,
+            'nearest'
+          );
       const bounded = Math.max(floorPrice, Math.min(ceilPrice, candidate));
+      const volStep = isIndex
+        ? Math.round(120_000 + ((step * 37) % 45) * 8_000)
+        : Math.round(1200 + ((step * 37) % 45) * 100);
       const nextTick: CandleDatum = {
         time: cur.time,
         open: cur.open,
         high: Math.max(cur.high, bounded),
         low: Math.min(cur.low, bounded),
         close: bounded,
-        volume: cur.volume + Math.round(1200 + ((step * 37) % 45) * 100),
+        volume: cur.volume + volStep,
         isComplete: false,
       };
       tickStateRef.current = nextTick;
@@ -205,18 +259,26 @@ export default function FullScreenChartRouteScreen() {
     }, 500);
 
     return () => clearInterval(timer);
-  }, [activeSymbol, exchange, ceilPrice, floorPrice, sessionPhase]);
+  }, [activeSymbol, exchange, ceilPrice, floorPrice, sessionPhase, isIndex]);
 
   const searchItems = useMemo<GlobalSearchResultItem[]>(
-    () =>
-      tickers.map((t) => ({
+    () => [
+      ...marketIndices.map((idx) => ({
+        id: idx.code,
+        type: 'SYMBOL' as const,
+        title: idx.label,
+        subtitle: `Chỉ số thị trường ${getIndexExchange(idx.code)}`,
+        exchange: getIndexExchange(idx.code),
+      })),
+      ...tickers.map((t) => ({
         id: t.symbol,
-        type: 'SYMBOL',
+        type: 'SYMBOL' as const,
         title: t.ticker,
         subtitle: t.companyName,
         exchange: t.exchange,
       })),
-    [tickers]
+    ],
+    [marketIndices, tickers]
   );
 
   const filteredSearchItems = useMemo(() => {
@@ -231,7 +293,7 @@ export default function FullScreenChartRouteScreen() {
   }, [searchItems, searchQuery]);
 
   const handleSelectChartTab = (sym: string) => {
-    const canonical = resolveCanonicalSymbol(sym, tickers);
+    const canonical = resolveCanonicalSymbol(sym, tickers, marketIndices);
     setActiveSymbol(canonical);
     openChartSymbol(canonical);
   };

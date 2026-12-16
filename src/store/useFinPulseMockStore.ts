@@ -11,6 +11,7 @@ import type {
   DeviceSessionItem,
   FuturesContractItem,
   IntradayOrderItem,
+  MarketIndexItem,
   MatchedTradeTick,
   NewsItem,
   NotificationItem,
@@ -52,6 +53,7 @@ import {
   MOCK_FUTURES_CONTRACTS,
   MOCK_INTRADAY_ORDERS,
   MOCK_MARGIN_HEALTH_BY_SUB_ACCOUNT,
+  MOCK_MARKET_INDICES,
   MOCK_NEWS_ITEMS,
   MOCK_NOTIFICATIONS,
   MOCK_PAYWALL_PLANS,
@@ -106,6 +108,7 @@ export interface FinPulseMockState {
   orderDraft: OrderDraftState;
 
   // Market & Live Ticks
+  marketIndices: MarketIndexItem[];
   tickers: TickerRowData[];
   tradesBySymbol: Record<string, MatchedTradeTick[]>;
 
@@ -455,6 +458,7 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
       price: 149500,
     },
 
+    marketIndices: MOCK_MARKET_INDICES,
     tickers: initialWatchlistSync(),
     tradesBySymbol: MOCK_TIME_AND_SALES_BY_SYMBOL,
 
@@ -505,6 +509,19 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
     openChartSymbol: (rawSymbol) =>
       set((prev) => {
         const trimmed = rawSymbol.trim();
+        const foundIndex = prev.marketIndices.find(
+          (idx) =>
+            idx.code.toUpperCase() === trimmed.toUpperCase() ||
+            idx.label.toUpperCase() === trimmed.toUpperCase()
+        );
+        if (foundIndex) {
+          const nextOpen = prev.chartOpenSymbols.includes(foundIndex.code)
+            ? prev.chartOpenSymbols
+            : [foundIndex.code, ...prev.chartOpenSymbols].slice(0, 8);
+          return {
+            chartOpenSymbols: nextOpen,
+          };
+        }
         const found = prev.tickers.find(
           (t) =>
             t.symbol === trimmed ||
@@ -515,7 +532,7 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
           ? prev.chartOpenSymbols
           : [resolved, ...prev.chartOpenSymbols].slice(0, 8);
         return {
-          selectedSymbol: resolved,
+          selectedSymbol: found ? resolved : prev.selectedSymbol,
           chartOpenSymbols: nextOpen,
         };
       }),
@@ -591,7 +608,30 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
             prev.portfolioBySubAccount['sub-06'],
             nextPositions
           );
+          const nextIndices = prev.marketIndices.map((idx, i) => {
+            const delta = ((i + latest.tickers.length) % 3 === 0 ? -1 : 1) * 0.05;
+            const nextVal = Math.max(
+              10,
+              Math.round((idx.value + delta) * 100) / 100
+            );
+            const change = Math.round((nextVal - idx.refValue) * 100) / 100;
+            const changePercent =
+              idx.refValue > 0
+                ? Number(((change / idx.refValue) * 100).toFixed(2))
+                : 0;
+            return {
+              ...idx,
+              value: nextVal,
+              change,
+              changePercent,
+              tradingValueVnd:
+                idx.tradingValueVnd !== undefined
+                  ? idx.tradingValueVnd + 250_000_000
+                  : undefined,
+            };
+          });
           return {
+            marketIndices: nextIndices,
             tickers: nextTickers,
             tradesBySymbol: latest.tradesBySymbol,
             positions: nextPositions,

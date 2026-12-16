@@ -52,7 +52,6 @@ import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
 import {
   MOCK_MARKET_BREADTH,
-  MOCK_MARKET_INDICES,
   MOCK_SECTOR_HEATMAP,
   MOCK_TOP_MOVERS,
   MOCK_VN30_SYMBOLS,
@@ -94,6 +93,7 @@ export default function MarketTabScreen() {
   const themeMode = useThemeStore((s) => s.mode);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
+  const marketIndices = useFinPulseMockStore((s) => s.marketIndices);
   const tickers = useFinPulseMockStore((s) => s.tickers);
   const sessionPhase = useFinPulseMockStore((s) => s.sessionPhase);
   const liveTickEnabled = useFinPulseMockStore((s) => s.liveTickEnabled);
@@ -280,9 +280,16 @@ export default function MarketTabScreen() {
         ) : null}
 
         <MarketIndexTicker
-          indices={MOCK_MARKET_INDICES}
+          indices={marketIndices}
           selectedCode={selectedIndexCode}
-          onSelectIndex={setSelectedIndexCode}
+          onSelectIndex={(indexItem) => {
+            setSelectedIndexCode(indexItem.code);
+            openChartSymbol(indexItem.code);
+            router.push({
+              pathname: '/chart/[symbol]',
+              params: { symbol: indexItem.code },
+            });
+          }}
         />
 
         <View style={styles.sectionPadX}>
@@ -382,12 +389,13 @@ export default function MarketTabScreen() {
         ]}
       >
         <HStack className="items-center justify-between gap-2">
-          <HStack className="items-center gap-2 flex-1">
+          <HStack className="items-center gap-1.5 flex-1 min-w-0">
             <Text
               style={[
                 typeScale.title,
-                { color: tokens.textPrimary, fontWeight: '800' },
+                { color: tokens.textPrimary, fontWeight: '800', flexShrink: 1 },
               ]}
+              numberOfLines={1}
             >
               FinPulse
             </Text>
@@ -399,6 +407,7 @@ export default function MarketTabScreen() {
           <HStack className="items-center gap-1.5">
             <Pressable
               onPress={toggleLiveTick}
+              hitSlop={4}
               style={[
                 styles.livePill,
                 {
@@ -438,6 +447,7 @@ export default function MarketTabScreen() {
 
             <Pressable
               onPress={() => setSearchVisible(true)}
+              hitSlop={4}
               style={[
                 styles.iconBtn,
                 {
@@ -452,6 +462,7 @@ export default function MarketTabScreen() {
 
             <Pressable
               onPress={() => setNotificationsVisible(true)}
+              hitSlop={4}
               style={[
                 styles.iconBtn,
                 {
@@ -575,8 +586,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   iconBtn: {
-    width: touchTarget.minWidth,
-    height: touchTarget.minHeight,
+    width: 38,
+    height: 38,
     borderRadius: radius.full,
     borderWidth: 1,
     alignItems: 'center',
@@ -587,8 +598,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    minHeight: touchTarget.minHeight,
+    paddingHorizontal: 9,
+    minHeight: 36,
     borderRadius: radius.full,
     borderWidth: 1,
   },

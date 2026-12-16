@@ -63,11 +63,113 @@ function generateCandleSeries(params: {
   return result;
 }
 
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function isMarketIndexCode(symbol: string): boolean {
+  const clean = symbol.trim().toUpperCase();
+  return (
+    clean === 'VN-INDEX' ||
+    clean === 'VN30' ||
+    clean === 'HNX-INDEX' ||
+    clean === 'UPCOM-INDEX'
+  );
+}
+
+const INDEX_DEFAULT_QUOTES: Record<
+  string,
+  { targetClose: number; baseVolume: number; seed: number }
+> = {
+  'VN-INDEX': { targetClose: 1284.62, baseVolume: 720_000_000, seed: 11 },
+  VN30: { targetClose: 1342.15, baseVolume: 295_000_000, seed: 17 },
+  'HNX-INDEX': { targetClose: 229.48, baseVolume: 88_000_000, seed: 23 },
+  'UPCOM-INDEX': { targetClose: 93.84, baseVolume: 46_000_000, seed: 31 },
+};
+
+function generateIndexCandleSeries(params: {
+  targetClose: number;
+  baseVolume: number;
+  barsCount: number;
+  seed: number;
+  volatilityScale?: number;
+}): CandleDatum[] {
+  const result: CandleDatum[] = [];
+  const dates: string[] = [];
+  const cursor = new Date('2026-12-14T02:00:00Z');
+  while (dates.length < params.barsCount) {
+    const day = cursor.getUTCDay();
+    if (day !== 0 && day !== 6) {
+      dates.unshift(cursor.toISOString().slice(0, 10));
+    }
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+
+  const volScale = params.volatilityScale ?? 1;
+  let prevClose = round2(params.targetClose * 0.945);
+  for (let i = 0; i < dates.length; i++) {
+    const isLast = i === dates.length - 1;
+    const drift =
+      (Math.sin((i + params.seed) * 0.44) * 0.0085 +
+        Math.cos((i + params.seed) * 0.19) * 0.005 +
+        0.0011) *
+      volScale;
+    const open = prevClose;
+    const close = isLast
+      ? round2(params.targetClose)
+      : round2(Math.max(10, open * (1 + drift)));
+    const wickUp = round2(Math.max(0.15, open * 0.0045 * volScale));
+    const wickDown = round2(Math.max(0.15, open * 0.004 * volScale));
+    const high = round2(Math.max(open, close) + wickUp);
+    const low = round2(Math.max(10, Math.min(open, close) - wickDown));
+    const volume = Math.round(
+      params.baseVolume * (0.76 + ((i * 3 + params.seed) % 7) * 0.09)
+    );
+
+    result.push({
+      time: dates[i],
+      open,
+      high,
+      low,
+      close,
+      volume,
+      isComplete: true,
+    });
+    prevClose = close;
+  }
+
+  return result;
+}
+
 /**
  * 60 trading-session OHLCV series rounded to valid exchange tick sizes
- * for CandlestickChart & technical analysis views.
+ * for CandlestickChart & technical analysis views (stocks & Vietnam market indices).
  */
 export const MOCK_OHLCV_60_BARS: Record<string, CandleDatum[]> = {
+  'VN-INDEX': generateIndexCandleSeries({
+    targetClose: 1284.62,
+    baseVolume: 720_000_000,
+    barsCount: 60,
+    seed: 11,
+  }),
+  VN30: generateIndexCandleSeries({
+    targetClose: 1342.15,
+    baseVolume: 295_000_000,
+    barsCount: 60,
+    seed: 17,
+  }),
+  'HNX-INDEX': generateIndexCandleSeries({
+    targetClose: 229.48,
+    baseVolume: 88_000_000,
+    barsCount: 60,
+    seed: 23,
+  }),
+  'UPCOM-INDEX': generateIndexCandleSeries({
+    targetClose: 93.84,
+    baseVolume: 46_000_000,
+    barsCount: 60,
+    seed: 31,
+  }),
   'HOSE:VNM': generateCandleSeries({
     exchange: 'HOSE',
     startPrice: 63200,
@@ -372,8 +474,25 @@ export function getMockOhlcvBars(
   fallbackPrice = 50_000,
   exchange: 'HOSE' | 'HNX' | 'UPCOM' = 'HOSE'
 ): CandleDatum[] {
+  const upper = symbol.trim().toUpperCase();
   if (MOCK_OHLCV_60_BARS[symbol]) {
     return MOCK_OHLCV_60_BARS[symbol];
+  }
+  if (MOCK_OHLCV_60_BARS[upper]) {
+    return MOCK_OHLCV_60_BARS[upper];
+  }
+  if (isMarketIndexCode(upper)) {
+    const meta = INDEX_DEFAULT_QUOTES[upper] ?? {
+      targetClose: fallbackPrice > 10 ? fallbackPrice : 1200,
+      baseVolume: 450_000_000,
+      seed: upper.length * 5,
+    };
+    return generateIndexCandleSeries({
+      targetClose: meta.targetClose,
+      baseVolume: meta.baseVolume,
+      barsCount: 60,
+      seed: meta.seed,
+    });
   }
   return generateCandleSeries({
     exchange,
@@ -398,6 +517,10 @@ export function getMockOhlcvBarsForTimeframe(
   timeframe = '1D'
 ): CandleDatum[] {
   const base = getMockOhlcvBars(symbol, fallbackPrice, exchange);
+  const upper = symbol.trim().toUpperCase();
+  const isIndex = isMarketIndexCode(upper);
+  const idxMeta = INDEX_DEFAULT_QUOTES[upper];
+
   switch (timeframe) {
     case '1m':
       return base.slice(-18);
@@ -410,6 +533,15 @@ export function getMockOhlcvBarsForTimeframe(
       return base.slice(-40);
     case 'W':
     case '1W':
+      if (isIndex && idxMeta) {
+        return generateIndexCandleSeries({
+          targetClose: idxMeta.targetClose,
+          baseVolume: Math.round(idxMeta.baseVolume * 4.5),
+          barsCount: 54,
+          seed: idxMeta.seed + 2,
+          volatilityScale: 1.5,
+        });
+      }
       return generateCandleSeries({
         exchange,
         startPrice: Math.max(1000, Math.round(fallbackPrice * 0.84)),
@@ -418,6 +550,15 @@ export function getMockOhlcvBarsForTimeframe(
         seed: symbol.length * 5 + 2,
       });
     case '1M':
+      if (isIndex && idxMeta) {
+        return generateIndexCandleSeries({
+          targetClose: idxMeta.targetClose,
+          baseVolume: Math.round(idxMeta.baseVolume * 18),
+          barsCount: 24,
+          seed: idxMeta.seed + 5,
+          volatilityScale: 2.1,
+        });
+      }
       return generateCandleSeries({
         exchange,
         startPrice: Math.max(1000, Math.round(fallbackPrice * 0.72)),
@@ -426,6 +567,15 @@ export function getMockOhlcvBarsForTimeframe(
         seed: symbol.length * 7 + 3,
       });
     case '1Y':
+      if (isIndex && idxMeta) {
+        return generateIndexCandleSeries({
+          targetClose: idxMeta.targetClose,
+          baseVolume: Math.round(idxMeta.baseVolume * 65),
+          barsCount: 16,
+          seed: idxMeta.seed + 9,
+          volatilityScale: 2.8,
+        });
+      }
       return generateCandleSeries({
         exchange,
         startPrice: Math.max(1000, Math.round(fallbackPrice * 0.58)),
