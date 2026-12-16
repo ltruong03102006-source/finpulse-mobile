@@ -1,4 +1,5 @@
 import {
+  Bell,
   BellRing,
   CheckCircle2,
   EyeOff,
@@ -8,18 +9,27 @@ import {
   Megaphone,
   Moon,
   RefreshCw,
+  Send,
   Shield,
   Sun,
   Wrench,
   X,
 } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   AnnouncementPopupModal,
   BrokerContactCard,
+  DEFAULT_PUSH_PREFERENCES,
   DeviceManagementList,
   DigitalSignaturePad,
   ForceUpdateModal,
@@ -33,13 +43,20 @@ import {
   PDFContractViewer,
   PaywallPricingCard,
   PrivacyBlurOverlay,
+  PushNotificationBanner,
+  PushPermissionSheet,
+  PushPreferencesPanel,
   SIPAutoInvestForm,
   WarrantSpecsTable,
   YieldCalculatorSlider,
   radius,
+  requestOptionalPushPermissionSafe,
   spacing,
   touchTarget,
   type LivenessStep,
+  type PushNotificationPayload,
+  type PushPermissionStatus,
+  type PushPreferencesState,
   typeScale,
   useMarketColors,
   useSemanticTokens,
@@ -67,6 +84,53 @@ import {
 import { useFinPulseMockStore, useThemeStore } from '@/store';
 
 const LIVENESS_ORDER: LivenessStep[] = ['CENTER', 'TURN_LEFT', 'TURN_RIGHT'];
+
+const SAMPLE_PUSH_NOTIFICATIONS: PushNotificationPayload[] = [
+  {
+    id: 'push-sample-order',
+    category: 'ORDER',
+    title: 'Khớp lệnh MUA FPT · 149,500đ',
+    body: 'Lệnh LO 1,000 cổ phiếu FPT tại tiểu khoản 01 đã khớp toàn bộ.',
+    symbol: 'FPT',
+    timestamp: 'Vừa xong',
+    actionLabel: 'Xem sổ lệnh',
+  },
+  {
+    id: 'push-sample-alert',
+    category: 'ALERT',
+    title: 'SSI chạm giá trần +6.98%',
+    body: 'SSI đạt 28,350đ với thanh khoản vượt trung bình 20 phiên (+185%).',
+    symbol: 'SSI',
+    timestamp: 'Vừa xong',
+    actionLabel: 'Mở đồ thị',
+  },
+  {
+    id: 'push-sample-cash',
+    category: 'CASH',
+    title: 'Tiền cổ tức đã về ví +12,500,000đ',
+    body: 'Cổ tức tiền mặt VNM đợt 2/2026 đã hạch toán vào tiểu khoản 06.',
+    symbol: 'VNM',
+    timestamp: 'Vừa xong',
+    actionLabel: 'Xem tài sản',
+  },
+  {
+    id: 'push-sample-event',
+    category: 'EVENT',
+    title: 'Ngày GDKHQ chia cổ tức HPG 15%',
+    body: 'Nhắc lịch quyền cổ phiếu HPG vào ngày giao dịch kế tiếp.',
+    symbol: 'HPG',
+    timestamp: 'Vừa xong',
+    actionLabel: 'Chi tiết quyền',
+  },
+  {
+    id: 'push-sample-security',
+    category: 'SECURITY',
+    title: 'Phát hiện đăng nhập từ thiết bị mới',
+    body: 'iPhone 16 Pro · TP.HCM vừa đăng nhập lúc 12:02. Kiểm tra ngay nếu không phải bạn.',
+    timestamp: 'Vừa xong',
+    actionLabel: 'Kiểm tra thiết bị',
+  },
+];
 
 export default function AccountAndMoreTabScreen() {
   const tokens = useSemanticTokens();
@@ -137,6 +201,19 @@ export default function AccountAndMoreTabScreen() {
   const [forceUpdateOpen, setForceUpdateOpen] = useState(false);
   const [blurPreviewOpen, setBlurPreviewOpen] = useState(false);
 
+  // Push Notification demo state
+  const [pushPrefs, setPushPrefs] = useState<PushPreferencesState>(
+    DEFAULT_PUSH_PREFERENCES
+  );
+  const [pushPermissionStatus, setPushPermissionStatus] =
+    useState<PushPermissionStatus>('UNDETERMINED');
+  const [pushPermissionOpen, setPushPermissionOpen] = useState(false);
+  const [pushRequesting, setPushRequesting] = useState(false);
+  const [pushBannerVisible, setPushBannerVisible] = useState(false);
+  const [pushBannerPayload, setPushBannerPayload] =
+    useState<PushNotificationPayload | null>(null);
+  const [pushSampleIdx, setPushSampleIdx] = useState(0);
+
   const showToast = (title: string, description: string) => {
     toast.show({
       placement: 'top',
@@ -169,6 +246,39 @@ export default function AccountAndMoreTabScreen() {
       setNfcStatus('IDLE');
     }
     setEkycOpen(true);
+  };
+
+  const handleRequestPushPermission = async () => {
+    setPushRequesting(true);
+    try {
+      const nativeStatus = await requestOptionalPushPermissionSafe();
+      const nextStatus: PushPermissionStatus =
+        nativeStatus === 'GRANTED' || nativeStatus === 'DENIED'
+          ? nativeStatus
+          : 'GRANTED';
+      setPushPermissionStatus(nextStatus);
+      setPushPermissionOpen(false);
+      showToast(
+        nextStatus === 'GRANTED'
+          ? 'Đã bật thông báo đẩy'
+          : 'Quyền thông báo bị từ chối',
+        nextStatus === 'GRANTED'
+          ? 'Hệ thống sẵn sàng gửi Push Notification theo thời gian thực.'
+          : 'Vui lòng cấp quyền trong Cài đặt thiết bị để nhận cảnh báo.'
+      );
+    } finally {
+      setPushRequesting(false);
+    }
+  };
+
+  const handleTriggerSamplePush = () => {
+    const sample =
+      SAMPLE_PUSH_NOTIFICATIONS[
+        pushSampleIdx % SAMPLE_PUSH_NOTIFICATIONS.length
+      ];
+    setPushSampleIdx((prev) => prev + 1);
+    setPushBannerPayload(sample);
+    setPushBannerVisible(true);
   };
 
   const renderHeaderModal = (title: string, onClose: () => void) => (
@@ -534,6 +644,132 @@ export default function AccountAndMoreTabScreen() {
               </HStack>
             </VStack>
           </Card>
+
+          {/* Push Notification Playground */}
+          <Card
+            style={[
+              styles.card,
+              {
+                backgroundColor: tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            <VStack className="gap-3">
+              <HStack className="items-center justify-between gap-2">
+                <HStack className="items-center gap-2 flex-1">
+                  <Bell size={18} color={tokens.brand} />
+                  <VStack className="flex-1">
+                    <Text
+                      style={[
+                        typeScale.bodySmall,
+                        { color: tokens.textPrimary, fontWeight: '800' },
+                      ]}
+                    >
+                      Thử nghiệm Push Notification
+                    </Text>
+                    <Text
+                      style={[typeScale.micro, { color: tokens.textMuted }]}
+                    >
+                      Test Banner nổi, Sheet xin quyền & Cài đặt kênh
+                    </Text>
+                  </VStack>
+                </HStack>
+
+                <Pressable
+                  onPress={() =>
+                    setPushPermissionStatus((prev) =>
+                      prev === 'DENIED' ? 'UNDETERMINED' : 'DENIED'
+                    )
+                  }
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: radius.full,
+                    backgroundColor:
+                      pushPermissionStatus === 'GRANTED'
+                        ? marketColors.upBg
+                        : pushPermissionStatus === 'DENIED'
+                          ? marketColors.downBg
+                          : tokens.bgElevated,
+                    borderWidth: 1,
+                    borderColor: tokens.borderSubtle,
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Đổi trạng thái quyền Push demo"
+                >
+                  <Text
+                    style={[
+                      typeScale.micro,
+                      {
+                        fontWeight: '700',
+                        color:
+                          pushPermissionStatus === 'GRANTED'
+                            ? marketColors.up
+                            : pushPermissionStatus === 'DENIED'
+                              ? marketColors.down
+                              : tokens.textSecondary,
+                      },
+                    ]}
+                  >
+                    {pushPermissionStatus === 'GRANTED'
+                      ? 'Đã cấp quyền'
+                      : pushPermissionStatus === 'DENIED'
+                        ? 'Đã từ chối (chạm đổi)'
+                        : 'Chưa cấp (chạm giả lập DENIED)'}
+                  </Text>
+                </Pressable>
+              </HStack>
+
+              <HStack className="gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onPress={() => setPushPermissionOpen(true)}
+                  style={{
+                    flex: 1,
+                    minHeight: touchTarget.minHeight,
+                    borderColor: tokens.borderSubtle,
+                    backgroundColor: tokens.bgElevated,
+                    borderRadius: radius.md,
+                  }}
+                >
+                  <BellRing size={15} color={tokens.brand} />
+                  <ButtonText
+                    style={[
+                      typeScale.micro,
+                      { color: tokens.textPrimary, fontWeight: '700' },
+                    ]}
+                  >
+                    Xin quyền Push
+                  </ButtonText>
+                </Button>
+
+                <Button
+                  size="sm"
+                  onPress={handleTriggerSamplePush}
+                  style={{
+                    flex: 1,
+                    minHeight: touchTarget.minHeight,
+                    backgroundColor: tokens.brand,
+                    borderRadius: radius.md,
+                  }}
+                >
+                  <Send size={14} color="#FFFFFF" />
+                  <ButtonText
+                    style={[
+                      typeScale.micro,
+                      { color: '#FFFFFF', fontWeight: '700' },
+                    ]}
+                  >
+                    {`Bắn thử Banner (${(pushSampleIdx % SAMPLE_PUSH_NOTIFICATIONS.length) + 1}/5)`}
+                  </ButtonText>
+                </Button>
+              </HStack>
+            </VStack>
+          </Card>
+
+          <PushPreferencesPanel value={pushPrefs} onChange={setPushPrefs} />
 
           <DeviceManagementList
             devices={deviceSessions}
@@ -922,6 +1158,44 @@ export default function AccountAndMoreTabScreen() {
           />
         </SafeAreaView>
       </Modal>
+
+      <PushPermissionSheet
+        visible={pushPermissionOpen}
+        permissionStatus={pushPermissionStatus}
+        isLoading={pushRequesting}
+        onAllow={handleRequestPushPermission}
+        onOpenSettings={() => {
+          setPushPermissionOpen(false);
+          Linking.openSettings().catch(() => {
+            showToast(
+              'Mở Cài đặt thiết bị',
+              'Không thể mở trực tiếp Cài đặt trên môi trường này.'
+            );
+          });
+        }}
+        onDismiss={() => setPushPermissionOpen(false)}
+      />
+
+      <PushNotificationBanner
+        visible={pushBannerVisible}
+        notification={pushBannerPayload}
+        enableHaptics={pushPrefs.soundEnabled}
+        onPress={(item) => {
+          setPushBannerVisible(false);
+          showToast(
+            'Đã bấm thông báo Push',
+            `${item.title}${item.symbol ? ` (${item.symbol})` : ''}`
+          );
+        }}
+        onActionPress={(item) => {
+          setPushBannerVisible(false);
+          showToast(
+            item.actionLabel ?? 'Mở chi tiết',
+            `Đang mở: ${item.title}`
+          );
+        }}
+        onDismiss={() => setPushBannerVisible(false)}
+      />
 
       {blurPreviewOpen ? (
         <Modal
