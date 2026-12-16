@@ -45,6 +45,8 @@ export interface VirtualizedPriceListProps<TItem> {
   onEndReached?: () => void;
   onEndReachedThreshold?: number;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  listEmptyStyle?: StyleProp<ViewStyle>;
+  listFooterStyle?: StyleProp<ViewStyle>;
   extraData?: unknown;
   useFlatListFallback?: boolean;
 }
@@ -73,6 +75,8 @@ export function VirtualizedPriceList<TItem>({
   onEndReached,
   onEndReachedThreshold = 0.3,
   contentContainerStyle,
+  listEmptyStyle,
+  listFooterStyle,
   extraData,
   useFlatListFallback = false,
 }: VirtualizedPriceListProps<TItem>) {
@@ -122,6 +126,8 @@ export function VirtualizedPriceList<TItem>({
         refreshControl={refreshControl}
         ListHeaderComponent={ListHeaderComponent}
         ListFooterComponent={ListFooterComponent}
+        ListFooterComponentStyle={listFooterStyle}
+        ListEmptyComponentStyle={listEmptyStyle}
         ListEmptyComponent={
           <View style={styles.padded}>
             <StateEmptyError
