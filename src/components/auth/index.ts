@@ -1,5 +1,7 @@
 export * from './authTypes';
 export * from './vnPhoneUtils';
+export * from './seasonalThemes';
+export * from './SeasonalBackdrop';
 export * from './PhoneInputField';
 export * from './OtpCodeInput';
 export * from './LoginFormCard';

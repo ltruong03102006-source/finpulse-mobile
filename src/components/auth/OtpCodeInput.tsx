@@ -32,11 +32,12 @@ export interface OtpCodeInputProps {
   errorMessage?: string | null;
   isVerifying?: boolean;
   autoFocus?: boolean;
+  surfaceVariant?: 'themed' | 'white';
 }
 
 /**
  * 6-digit segmented OTP input supporting auto-advance, backspace retreat,
- * multi-digit smart paste, error shake feedback, and Light/Dark tokens.
+ * multi-digit smart paste, error shake feedback, and Light/Dark or crisp white seasonal surfaces.
  */
 export function OtpCodeInput({
   value,
@@ -46,9 +47,11 @@ export function OtpCodeInput({
   errorMessage = null,
   isVerifying = false,
   autoFocus = true,
+  surfaceVariant = 'themed',
 }: OtpCodeInputProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
+  const isWhiteSurface = surfaceVariant === 'white';
 
   const inputRefs = useRef<Array<ComponentRef<typeof TextInput> | null>>([]);
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
@@ -150,12 +153,16 @@ export function OtpCodeInput({
             const isFocused = focusedIndex === idx && !isVerifying;
             const isFilled = digit.length > 0;
             const borderColor = hasError
-              ? marketColors.down
+              ? isWhiteSurface
+                ? '#FCA5A5'
+                : marketColors.down
               : isFocused
                 ? tokens.brand
-                : isFilled
-                  ? tokens.borderStrong
-                  : tokens.borderSubtle;
+                : isWhiteSurface
+                  ? '#FFFFFF'
+                  : isFilled
+                    ? tokens.borderStrong
+                    : tokens.borderSubtle;
 
             return (
               <View
@@ -163,11 +170,15 @@ export function OtpCodeInput({
                 style={[
                   styles.cellWrap,
                   {
-                    backgroundColor: isFilled
-                      ? tokens.bgSurface
-                      : tokens.bgElevated,
+                    backgroundColor: isWhiteSurface
+                      ? isFilled
+                        ? '#FFFFFF'
+                        : 'rgba(255, 255, 255, 0.92)'
+                      : isFilled
+                        ? tokens.bgSurface
+                        : tokens.bgElevated,
                     borderColor,
-                    borderWidth: isFocused || hasError ? 1.75 : 1,
+                    borderWidth: isFocused || hasError ? 2 : 1,
                     opacity: isVerifying ? 0.65 : 1,
                   },
                 ]}
@@ -191,7 +202,7 @@ export function OtpCodeInput({
                   style={[
                     styles.cellInput,
                     tabularNumsStyle,
-                    { color: tokens.textPrimary },
+                    { color: isWhiteSurface ? '#0F172A' : tokens.textPrimary },
                   ]}
                   accessibilityLabel={`Mã OTP chữ số thứ ${idx + 1}`}
                 />
@@ -206,7 +217,10 @@ export function OtpCodeInput({
           style={[
             typeScale.caption,
             styles.errorText,
-            { color: marketColors.down, fontWeight: '600' },
+            {
+              color: isWhiteSurface ? '#FECACA' : marketColors.down,
+              fontWeight: '600',
+            },
           ]}
           maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
         >

@@ -16,13 +16,14 @@ import {
 import { formatVnPhoneDisplay, normalizeVnPhone } from './vnPhoneUtils';
 
 export interface PhoneInputFieldProps {
-  label?: string;
+  label?: string | null;
   value: string;
   onChangePhone: (normalizedPhone: string) => void;
   errorMessage?: string | null;
   placeholder?: string;
   editable?: boolean;
   autoFocus?: boolean;
+  surfaceVariant?: 'themed' | 'white';
   onSubmitEditing?: () => void;
 }
 
@@ -38,6 +39,7 @@ export function PhoneInputField({
   placeholder = '0912 345 678',
   editable = true,
   autoFocus = false,
+  surfaceVariant = 'themed',
   onSubmitEditing,
 }: PhoneInputFieldProps) {
   const tokens = useSemanticTokens();
@@ -47,12 +49,17 @@ export function PhoneInputField({
   const normalized = normalizeVnPhone(value);
   const displayValue = formatVnPhoneDisplay(normalized);
   const hasError = Boolean(errorMessage);
+  const isWhiteSurface = surfaceVariant === 'white';
 
   const borderColor = hasError
-    ? marketColors.down
+    ? isWhiteSurface
+      ? '#FCA5A5'
+      : marketColors.down
     : focused
       ? tokens.brand
-      : tokens.borderStrong;
+      : isWhiteSurface
+        ? 'rgba(255, 255, 255, 0.9)'
+        : tokens.borderStrong;
 
   const handleChangeText = (raw: string) => {
     const nextNormalized = normalizeVnPhone(raw);
@@ -65,7 +72,10 @@ export function PhoneInputField({
         <Text
           style={[
             typeScale.caption,
-            { color: tokens.textSecondary, fontWeight: '600' },
+            {
+              color: isWhiteSurface ? 'rgba(255, 255, 255, 0.88)' : tokens.textSecondary,
+              fontWeight: '600',
+            },
           ]}
           maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
         >
@@ -77,7 +87,7 @@ export function PhoneInputField({
         style={[
           styles.inputBox,
           {
-            backgroundColor: tokens.bgElevated,
+            backgroundColor: isWhiteSurface ? '#FFFFFF' : tokens.bgElevated,
             borderColor,
             borderWidth: focused || hasError ? 1.5 : 1,
           },
@@ -87,13 +97,20 @@ export function PhoneInputField({
           style={[
             styles.countryBadge,
             {
-              backgroundColor: tokens.bgSurface,
-              borderColor: tokens.borderSubtle,
+              backgroundColor: isWhiteSurface ? '#F1F5F9' : tokens.bgSurface,
+              borderColor: isWhiteSurface ? '#E2E8F0' : tokens.borderSubtle,
             },
           ]}
         >
           <Text
-            style={[typeScale.caption, tabularNumsStyle, { color: tokens.textPrimary, fontWeight: '700' }]}
+            style={[
+              typeScale.caption,
+              tabularNumsStyle,
+              {
+                color: isWhiteSurface ? '#0F172A' : tokens.textPrimary,
+                fontWeight: '700',
+              },
+            ]}
             maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
           >
             🇻🇳 +84
@@ -104,7 +121,7 @@ export function PhoneInputField({
           value={displayValue}
           onChangeText={handleChangeText}
           placeholder={placeholder}
-          placeholderTextColor={tokens.textMuted}
+          placeholderTextColor={isWhiteSurface ? '#94A3B8' : tokens.textMuted}
           keyboardType="phone-pad"
           textContentType="telephoneNumber"
           autoComplete="tel"
@@ -120,9 +137,9 @@ export function PhoneInputField({
             styles.textInput,
             typeScale.input,
             tabularNumsStyle,
-            { color: tokens.textPrimary },
+            { color: isWhiteSurface ? '#0F172A' : tokens.textPrimary },
           ]}
-          accessibilityLabel={label}
+          accessibilityLabel={label ?? 'Số điện thoại'}
         />
 
         {normalized.length > 0 && editable ? (
@@ -131,12 +148,12 @@ export function PhoneInputField({
             hitSlop={8}
             style={[
               styles.clearBtn,
-              { backgroundColor: tokens.bgSurface },
+              { backgroundColor: isWhiteSurface ? '#E2E8F0' : tokens.bgSurface },
             ]}
             accessibilityRole="button"
             accessibilityLabel="Xóa số điện thoại"
           >
-            <X size={14} color={tokens.textSecondary} />
+            <X size={14} color={isWhiteSurface ? '#334155' : tokens.textSecondary} />
           </Pressable>
         ) : null}
       </HStack>
@@ -145,7 +162,10 @@ export function PhoneInputField({
         <Text
           style={[
             typeScale.caption,
-            { color: marketColors.down, fontWeight: '600' },
+            {
+              color: isWhiteSurface ? '#FECACA' : marketColors.down,
+              fontWeight: '600',
+            },
           ]}
           maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
         >
