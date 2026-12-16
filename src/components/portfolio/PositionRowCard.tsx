@@ -28,6 +28,7 @@ import {
 
 export interface PositionRowCardProps {
   position: PositionCardData;
+  variant?: 'card' | 'flat';
   onPress?: (symbol: string) => void;
 }
 
@@ -37,10 +38,12 @@ export interface PositionRowCardProps {
  */
 export const PositionRowCard = React.memo(function PositionRowCard({
   position,
+  variant = 'card',
   onPress,
 }: PositionRowCardProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
+  const isFlat = variant === 'flat';
 
   const pnlColor =
     position.pnlAmount > 0
@@ -49,18 +52,8 @@ export const PositionRowCard = React.memo(function PositionRowCard({
         ? marketColors.down
         : marketColors.ref;
 
-  return (
-    <Pressable onPress={() => onPress?.(position.symbol)} style={{ minHeight: touchTarget.minHeight }}>
-      <Card
-        style={[
-          styles.card,
-          {
-            backgroundColor: tokens.bgSurface,
-            borderColor: tokens.borderSubtle,
-          },
-        ]}
-      >
-        <VStack className="gap-2.5">
+  const innerContent = (
+    <VStack className="gap-2.5">
           <HStack className="items-center justify-between gap-2">
             <HStack className="items-center gap-2.5 flex-1">
               <SymbolAvatar
@@ -175,7 +168,41 @@ export const PositionRowCard = React.memo(function PositionRowCard({
               </Text>
             </VStack>
           </HStack>
-        </VStack>
+    </VStack>
+  );
+
+  if (isFlat) {
+    return (
+      <Pressable
+        onPress={() => onPress?.(position.symbol)}
+        style={({ pressed }) => [
+          styles.flatRow,
+          {
+            backgroundColor: pressed ? tokens.bgElevated : tokens.bgSurface,
+            borderBottomColor: tokens.borderSubtle,
+          },
+        ]}
+      >
+        {innerContent}
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => onPress?.(position.symbol)}
+      style={{ minHeight: touchTarget.minHeight }}
+    >
+      <Card
+        style={[
+          styles.card,
+          {
+            backgroundColor: tokens.bgSurface,
+            borderColor: tokens.borderSubtle,
+          },
+        ]}
+      >
+        {innerContent}
       </Card>
     </Pressable>
   );
@@ -186,5 +213,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.md,
+  },
+  flatRow: {
+    minHeight: touchTarget.minHeight,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
 });

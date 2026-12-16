@@ -1,9 +1,8 @@
 import { Eye, EyeOff } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { Box } from '../ui/box';
-import { Card } from '../ui/card';
 import { HStack } from '../ui/hstack';
 import { Pressable } from '../ui/pressable';
 import { Progress, ProgressFilledTrack } from '../ui/progress';
@@ -13,14 +12,20 @@ import { PercentBadge } from '../atoms/PercentBadge';
 import { AssetAllocationDonut } from '../charts/AssetAllocationDonut';
 import { LineAreaChart, type LineAreaPoint } from '../charts/LineAreaChart';
 import { useMarketColors } from '../theme/marketColors';
-import { radius, spacing, touchTarget, useSemanticTokens } from '../theme/tokens';
+import {
+  getSoftCardStyle,
+  radius,
+  spacing,
+  touchTarget,
+  useSemanticTokens,
+} from '../theme/tokens';
 import {
   NUMERIC_FONT_MULTIPLIER,
   TEXT_FONT_MULTIPLIER,
   tabularNumsStyle,
   typeScale,
 } from '../theme/typography';
-import type { PortfolioSummary } from '../types/uiModels';
+import type { NavTimeframeKey, PortfolioSummary } from '../types/uiModels';
 import { formatSignedChange, formatVndAmount } from '../utils/format';
 
 export interface PortfolioHeroCardProps {
@@ -29,8 +34,13 @@ export interface PortfolioHeroCardProps {
   onTogglePrivacy: () => void;
   chartSlot?: React.ReactNode;
   performancePoints?: LineAreaPoint[];
+  performanceSeriesByPeriod?: Partial<Record<NavTimeframeKey, LineAreaPoint[]>>;
+  navPeriod?: NavTimeframeKey;
+  onChangeNavPeriod?: (period: NavTimeframeKey) => void;
   showChartSlot?: boolean;
 }
+
+const NAV_PERIODS: NavTimeframeKey[] = ['1T', '3T', '6T', '1N'];
 
 /**
  * Portfolio NAV summary hero card with privacy toggle, day/total P&L,
@@ -42,10 +52,29 @@ export function PortfolioHeroCard({
   onTogglePrivacy,
   chartSlot,
   performancePoints,
+  performanceSeriesByPeriod,
+  navPeriod: controlledPeriod,
+  onChangeNavPeriod,
   showChartSlot = true,
 }: PortfolioHeroCardProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
+  const [internalPeriod, setInternalPeriod] = useState<NavTimeframeKey>('1T');
+  const activePeriod = controlledPeriod ?? internalPeriod;
+
+  const handleSelectPeriod = (p: NavTimeframeKey) => {
+    if (controlledPeriod === undefined) {
+      setInternalPeriod(p);
+    }
+    onChangeNavPeriod?.(p);
+  };
+
+  const activePoints =
+    performanceSeriesByPeriod?.[activePeriod] ?? performancePoints;
+
+  const innerSurfaceBg =
+    tokens.mode === 'light' ? tokens.bgElevated : tokens.bgSurface;
+  const softCard = getSoftCardStyle(tokens);
 
   const totalAssets = Math.max(summary.stockValue + summary.cashBalance, 1);
   const stockRatioPct = Math.min(
@@ -71,15 +100,7 @@ export function PortfolioHeroCard({
         : marketColors.ref;
 
   return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
+    <Box style={softCard}>
       <VStack className="gap-3">
         <HStack className="items-center justify-between gap-2">
           <VStack className="gap-0.5 flex-1">
@@ -99,6 +120,8 @@ export function PortfolioHeroCard({
                 { color: tokens.textPrimary, fontWeight: '800' },
               ]}
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
               maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
             >
               {maskValue(formatVndAmount(summary.totalNav))}
@@ -110,7 +133,7 @@ export function PortfolioHeroCard({
             style={[
               styles.eyeBtn,
               {
-                backgroundColor: tokens.bgElevated,
+                backgroundColor: innerSurfaceBg,
                 borderColor: tokens.borderSubtle,
               },
             ]}
@@ -124,18 +147,12 @@ export function PortfolioHeroCard({
           </Pressable>
         </HStack>
 
-        <HStack className="gap-2.5">
-          <Box
-            style={[
-              styles.pnlBox,
-              {
-                backgroundColor: tokens.bgElevated,
-                borderColor: tokens.borderSubtle,
-              },
-            ]}
-          >
+        {/* Flat 2-column P&L row separated by 1px vertical hairline */}
+        <HStack style={styles.pnlRow}>
+          <VStack style={styles.pnlCol}>
             <Text
               style={[typeScale.micro, { color: tokens.textMuted, fontWeight: '600' }]}
+              numberOfLines={1}
               maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
             >
               Lãi/Lỗ hôm nay
@@ -152,19 +169,19 @@ export function PortfolioHeroCard({
               {maskValue(formatSignedChange(summary.dayPnl))}
             </Text>
             <PercentBadge percent={summary.dayPnlPercent} size="sm" />
-          </Box>
+          </VStack>
 
-          <Box
+          <View
             style={[
-              styles.pnlBox,
-              {
-                backgroundColor: tokens.bgElevated,
-                borderColor: tokens.borderSubtle,
-              },
+              styles.pnlVerticalDivider,
+              { backgroundColor: tokens.borderSubtle },
             ]}
-          >
+          />
+
+          <VStack style={[styles.pnlCol, styles.pnlColRight]}>
             <Text
               style={[typeScale.micro, { color: tokens.textMuted, fontWeight: '600' }]}
+              numberOfLines={1}
               maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
             >
               Tổng Lãi/Lỗ tạm tính
@@ -181,10 +198,17 @@ export function PortfolioHeroCard({
               {maskValue(formatSignedChange(summary.totalPnl))}
             </Text>
             <PercentBadge percent={summary.totalPnlPercent} size="sm" />
-          </Box>
+          </VStack>
         </HStack>
 
-        <VStack className="gap-1.5">
+        {/* Stock vs Cash allocation separated by 1px horizontal hairline */}
+        <VStack
+          style={[
+            styles.ratioSection,
+            { borderTopColor: tokens.borderSubtle },
+          ]}
+          className="gap-1.5"
+        >
           <HStack className="items-center justify-between">
             <Text
               style={[typeScale.caption, { color: tokens.textSecondary, fontWeight: '600' }]}
@@ -205,7 +229,7 @@ export function PortfolioHeroCard({
             style={{
               height: 8,
               borderRadius: radius.full,
-              backgroundColor: tokens.bgElevated,
+              backgroundColor: innerSurfaceBg,
             }}
           >
             <ProgressFilledTrack
@@ -237,18 +261,79 @@ export function PortfolioHeroCard({
         {showChartSlot ? (
           chartSlot ? (
             <Box>{chartSlot}</Box>
-          ) : performancePoints && performancePoints.length > 0 ? (
-            <LineAreaChart
-              data={performancePoints}
-              height={120}
-              formatValue={(v) =>
-                hideBalance ? '••••••••' : formatVndAmount(v, { compact: true })
-              }
-            />
+          ) : activePoints && activePoints.length > 0 ? (
+            <VStack
+              style={[
+                styles.navChartWrap,
+                { borderTopColor: tokens.borderSubtle },
+              ]}
+              className="gap-2"
+            >
+              <HStack className="items-center justify-between gap-2">
+                <Text
+                  style={[
+                    typeScale.micro,
+                    { color: tokens.textMuted, fontWeight: '700' },
+                  ]}
+                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                >
+                  BIẾN ĐỘNG TÀI SẢN
+                </Text>
+
+                <HStack
+                  style={[
+                    styles.periodBar,
+                    {
+                      backgroundColor: innerSurfaceBg,
+                      borderColor: tokens.borderSubtle,
+                    },
+                  ]}
+                >
+                  {NAV_PERIODS.map((p) => {
+                    const active = activePeriod === p;
+                    return (
+                      <Pressable
+                        key={p}
+                        onPress={() => handleSelectPeriod(p)}
+                        style={[
+                          styles.periodPill,
+                          active
+                            ? { backgroundColor: tokens.brand }
+                            : undefined,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typeScale.micro,
+                            tabularNumsStyle,
+                            {
+                              color: active ? '#FFFFFF' : tokens.textSecondary,
+                              fontWeight: active ? '800' : '600',
+                            },
+                          ]}
+                          maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                        >
+                          {p}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </HStack>
+              </HStack>
+
+              <LineAreaChart
+                data={activePoints}
+                height={126}
+                smooth
+                formatValue={(v) =>
+                  hideBalance ? '••••••••' : formatVndAmount(v, { compact: true })
+                }
+              />
+            </VStack>
           ) : (
             <Box
               style={{
-                backgroundColor: tokens.bgElevated,
+                backgroundColor: innerSurfaceBg,
                 borderRadius: radius.lg,
                 padding: spacing.md,
               }}
@@ -257,7 +342,10 @@ export function PortfolioHeroCard({
                 size={92}
                 strokeWidth={12}
                 centerLabel="NAV"
-                centerValueText={formatVndAmount(summary.totalNav, { compact: true })}
+                centerValueText={formatVndAmount(summary.totalNav, {
+                  compact: true,
+                  withSymbol: false,
+                })}
                 hideValues={hideBalance}
                 slices={[
                   {
@@ -278,16 +366,11 @@ export function PortfolioHeroCard({
           )
         ) : null}
       </VStack>
-    </Card>
+    </Box>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: 1,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
-  },
   eyeBtn: {
     minWidth: touchTarget.minWidth,
     minHeight: touchTarget.minHeight,
@@ -296,12 +379,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pnlBox: {
+  pnlRow: {
+    alignItems: 'center',
+  },
+  pnlCol: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
     gap: 4,
     alignItems: 'flex-start',
+  },
+  pnlColRight: {
+    paddingLeft: spacing.md,
+  },
+  pnlVerticalDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    marginVertical: 2,
+  },
+  ratioSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  navChartWrap: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  periodBar: {
+    flexDirection: 'row',
+    borderRadius: radius.full,
+    borderWidth: 1,
+    padding: 2,
+    gap: 2,
+  },
+  periodPill: {
+    minWidth: 34,
+    minHeight: 26,
+    paddingHorizontal: 8,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

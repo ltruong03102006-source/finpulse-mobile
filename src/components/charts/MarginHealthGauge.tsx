@@ -8,12 +8,12 @@ import Animated, {
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Badge, BadgeText } from '../ui/badge';
-import { Card } from '../ui/card';
+import { Box } from '../ui/box';
 import { HStack } from '../ui/hstack';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 import { useMarketColors } from '../theme/marketColors';
-import { radius, spacing, useSemanticTokens } from '../theme/tokens';
+import { getSoftCardStyle, radius, useSemanticTokens } from '../theme/tokens';
 import {
   NUMERIC_FONT_MULTIPLIER,
   TEXT_FONT_MULTIPLIER,
@@ -89,16 +89,17 @@ export function MarginHealthGauge({
   const forceEndDeg = 180 + (forceSellThresholdPercent / maxScalePercent) * 180;
   const callEndDeg = 180 + (callThresholdPercent / maxScalePercent) * 180;
 
+  // Stroke width 10 -> round cap extends ~3.5deg; 4.2deg half-gap creates crisp spacing
+  const capGapDeg = 4.2;
+  const redStart = 183;
+  const redEnd = Math.max(redStart + 2, forceEndDeg - capGapDeg);
+  const yellowStart = forceEndDeg + capGapDeg;
+  const yellowEnd = Math.max(yellowStart + 2, callEndDeg - capGapDeg);
+  const greenStart = callEndDeg + capGapDeg;
+  const greenEnd = 357;
+
   return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
+    <Box style={getSoftCardStyle(tokens)}>
       <VStack className="items-center gap-2">
         <HStack className="w-full items-center justify-between">
           <Text
@@ -130,40 +131,48 @@ export function MarginHealthGauge({
           </Badge>
         </HStack>
 
-        <View style={{ width: svgW, height: svgH, position: 'relative', alignItems: 'center' }}>
+        <View
+          style={{
+            width: svgW,
+            height: svgH,
+            position: 'relative',
+            alignItems: 'center',
+          }}
+        >
           <Svg width={svgW} height={svgH}>
             <Path
-              d={describeArc(cx, cy, r, 180, forceEndDeg)}
+              d={describeArc(cx, cy, r, redStart, redEnd)}
               stroke={marketColors.down}
-              strokeWidth={14}
+              strokeWidth={10}
               fill="none"
-              strokeLinecap="butt"
+              strokeLinecap="round"
             />
             <Path
-              d={describeArc(cx, cy, r, forceEndDeg, callEndDeg)}
+              d={describeArc(cx, cy, r, yellowStart, yellowEnd)}
               stroke={marketColors.ref}
-              strokeWidth={14}
+              strokeWidth={10}
               fill="none"
-              strokeLinecap="butt"
+              strokeLinecap="round"
             />
             <Path
-              d={describeArc(cx, cy, r, callEndDeg, 360)}
+              d={describeArc(cx, cy, r, greenStart, greenEnd)}
               stroke={marketColors.up}
-              strokeWidth={14}
+              strokeWidth={10}
               fill="none"
-              strokeLinecap="butt"
+              strokeLinecap="round"
             />
-            <Circle cx={cx} cy={cy} r={7} fill={tokens.textPrimary} />
+            <Circle cx={cx} cy={cy} r={6} fill={tokens.textPrimary} />
+            <Circle cx={cx} cy={cy} r={2.5} fill={status.color} />
           </Svg>
 
-          {/* Animated Needle */}
+          {/* Sleeker Animated Needle */}
           <Animated.View
             style={[
               styles.needlePivot,
               {
-                left: cx - 2,
-                top: cy - 64,
-                transformOrigin: '2px 64px',
+                left: cx - 1.5,
+                top: cy - 62,
+                transformOrigin: '1.5px 62px',
               },
               needleAnimStyle,
             ]}
@@ -189,7 +198,7 @@ export function MarginHealthGauge({
           {`${rttPercent.toFixed(1)}%`}
         </Text>
 
-        <HStack className="w-full justify-between px-2">
+        <HStack className="w-full justify-between px-1">
           <Text style={[typeScale.micro, { color: marketColors.down }]}>
             {`≤ ${forceSellThresholdPercent}% Force Sell`}
           </Text>
@@ -201,25 +210,20 @@ export function MarginHealthGauge({
           </Text>
         </HStack>
       </VStack>
-    </Card>
+    </Box>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: spacing.md + 2,
-  },
   needlePivot: {
     position: 'absolute',
-    width: 4,
-    height: 64,
+    width: 3,
+    height: 62,
     alignItems: 'center',
   },
   needleBody: {
-    width: 3,
-    height: 58,
-    borderRadius: 2,
+    width: 2.5,
+    height: 55,
+    borderRadius: radius.full,
   },
 });

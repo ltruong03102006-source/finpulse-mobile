@@ -6,7 +6,7 @@ import { Box } from '../ui/box';
 import { HStack } from '../ui/hstack';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
-import { useSemanticTokens } from '../theme/tokens';
+import { getSoftCardStyle, useSemanticTokens } from '../theme/tokens';
 import {
   NUMERIC_FONT_MULTIPLIER,
   TEXT_FONT_MULTIPLIER,
@@ -25,49 +25,59 @@ export interface AssetAllocationDonutProps {
   centerLabel?: string;
   centerValueText?: string;
   hideValues?: boolean;
+  title?: string;
+  variant?: 'plain' | 'card';
 }
 
 /**
- * SVG Donut ring chart with center total value and percentage legend list.
+ * SVG Donut ring chart with center total value, 2px slice gaps, and percentage legend list.
  */
 export function AssetAllocationDonut({
   slices,
-  size = 112,
+  size,
   strokeWidth = 14,
   centerLabel = 'Tổng tài sản',
   centerValueText,
   hideValues = false,
+  title = 'Cơ cấu danh mục',
+  variant = 'plain',
 }: AssetAllocationDonutProps) {
   const tokens = useSemanticTokens();
+  const isCard = variant === 'card';
+  const resolvedSize = size ?? (isCard ? 124 : 112);
 
   const positiveSlices = slices.filter((s) => Number.isFinite(s.value) && s.value > 0);
   const total = positiveSlices.reduce((acc, s) => acc + s.value, 0);
 
-  const radius = (size - strokeWidth) / 2;
+  const radius = (resolvedSize - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const cx = size / 2;
-  const cy = size / 2;
+  const cx = resolvedSize / 2;
+  const cy = resolvedSize / 2;
+  const gapPx = positiveSlices.length > 1 ? 2.5 : 0;
 
   let cumulativeOffset = 0;
 
-  return (
+  const content = (
     <HStack className="items-center gap-4">
-      <View style={{ width: size, height: size, position: 'relative' }}>
-        <Svg width={size} height={size}>
+      <View style={{ width: resolvedSize, height: resolvedSize, position: 'relative' }}>
+        <Svg width={resolvedSize} height={resolvedSize}>
           <Circle
             cx={cx}
             cy={cy}
             r={radius}
-            stroke={tokens.bgElevated}
+            stroke={
+              tokens.mode === 'light' ? tokens.bgElevated : tokens.bgSurface
+            }
             strokeWidth={strokeWidth}
             fill="none"
           />
           {total > 0
             ? positiveSlices.map((slice) => {
                 const ratio = slice.value / total;
-                const dashLen = ratio * circumference;
-                const offset = -cumulativeOffset;
-                cumulativeOffset += dashLen;
+                const rawLen = ratio * circumference;
+                const dashLen = Math.max(2, rawLen - gapPx);
+                const offset = -(cumulativeOffset + gapPx / 2);
+                cumulativeOffset += rawLen;
 
                 return (
                   <Circle
@@ -89,13 +99,24 @@ export function AssetAllocationDonut({
             : null}
         </Svg>
 
-        <View style={[styles.centerOverlay, { width: size, height: size }]}>
+        <View
+          style={[
+            styles.centerOverlay,
+            {
+              width: resolvedSize,
+              height: resolvedSize,
+              paddingHorizontal: strokeWidth + 4,
+            },
+          ]}
+        >
           <Text
             style={[
               typeScale.micro,
               { color: tokens.textMuted, fontWeight: '600', textAlign: 'center' },
             ]}
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
             maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
           >
             {centerLabel}
@@ -107,11 +128,14 @@ export function AssetAllocationDonut({
               { color: tokens.textPrimary, fontWeight: '800', textAlign: 'center' },
             ]}
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
             maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
           >
             {hideValues
               ? '••••••'
-              : centerValueText ?? formatVndAmount(total, { compact: true })}
+              : centerValueText ??
+                formatVndAmount(total, { compact: true, withSymbol: false })}
           </Text>
         </View>
       </View>
@@ -152,6 +176,31 @@ export function AssetAllocationDonut({
         })}
       </VStack>
     </HStack>
+  );
+
+  if (!isCard) {
+    return content;
+  }
+
+  return (
+    <Box style={getSoftCardStyle(tokens)}>
+      <VStack className="gap-3">
+        <Text
+          style={[
+            typeScale.caption,
+            {
+              color: tokens.textSecondary,
+              fontWeight: '700',
+              letterSpacing: 0.4,
+            },
+          ]}
+          maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+        >
+          {title.toUpperCase()}
+        </Text>
+        {content}
+      </VStack>
+    </Box>
   );
 }
 
