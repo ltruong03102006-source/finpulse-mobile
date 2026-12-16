@@ -17,7 +17,10 @@ import {
 } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import {
   FilterChipBar,
@@ -84,6 +87,10 @@ export default function MarketTabScreen() {
   const router = useRouter();
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
+  const insets = useSafeAreaInsets();
+  const topCanvasBg =
+    tokens.mode === 'light' ? tokens.bgElevated : tokens.bgPrimary;
+  const bottomSheetPadding = Math.max(insets.bottom, 16) + 32;
 
   const themeMode = useThemeStore((s) => s.mode);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
@@ -257,15 +264,20 @@ export default function MarketTabScreen() {
   };
 
   const listHeader = (
-    <VStack className="gap-3 pb-3 pt-2">
-      <VStack className="gap-3 px-4">
+    <VStack>
+      {/* Vùng 1: Top Canvas (xám nhạt ở Light mode / nền tối sâu ở Dark mode) */}
+      <VStack
+        style={[styles.topCanvasSection, { backgroundColor: topCanvasBg }]}
+      >
         {sessionPhase !== 'CONTINUOUS' ? (
-          <SessionStatusBanner
-            phase={sessionPhase}
-            variant="banner"
-            message={`Đang mô phỏng trạng thái phiên ${sessionPhase}. Bấm nút bên phải hoặc vào header để đổi lại phiên liên tục.`}
-            onRetry={() => setSessionPhase('CONTINUOUS')}
-          />
+          <View style={styles.sectionPadX}>
+            <SessionStatusBanner
+              phase={sessionPhase}
+              variant="banner"
+              message={`Đang mô phỏng trạng thái phiên ${sessionPhase}. Bấm nút bên phải hoặc vào header để đổi lại phiên liên tục.`}
+              onRetry={() => setSessionPhase('CONTINUOUS')}
+            />
+          </View>
         ) : null}
 
         <MarketIndexTicker
@@ -274,64 +286,86 @@ export default function MarketTabScreen() {
           onSelectIndex={setSelectedIndexCode}
         />
 
-        <MarketBreadthBar {...MOCK_MARKET_BREADTH} />
-
-        <QuickActionGrid items={quickActions} onPressAction={handleQuickAction} />
+        <View style={styles.sectionPadX}>
+          <MarketBreadthBar {...MOCK_MARKET_BREADTH} />
+        </View>
       </VStack>
 
-      <TopMoversCard
-        items={MOCK_TOP_MOVERS}
-        variant="tabbed"
-        onSelectSymbol={handleOpenSymbolDetail}
-      />
-
-      <VStack className="gap-3 px-4">
-        <WidgetErrorBoundary title="Bản đồ nhiệt tạm gián đoạn">
-          <MarketHeatmap
-            items={MOCK_SECTOR_HEATMAP}
-            height={188}
-            onSelectSymbol={handleOpenSymbolDetail}
+      {/* Vùng 2: Main Content Sheet liền mạch */}
+      <VStack
+        style={[
+          styles.mainContentSheet,
+          { backgroundColor: tokens.bgSurface },
+        ]}
+      >
+        <View style={styles.quickActionsSection}>
+          <QuickActionGrid
+            items={quickActions}
+            onPressAction={handleQuickAction}
           />
-        </WidgetErrorBoundary>
+        </View>
 
-        <HStack className="items-center justify-between pt-1">
-          <Text
-            style={[
-              typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
-            ]}
-          >
-            Bảng giá thị trường ({filteredTickers.length})
-          </Text>
-
-          <Pressable
-            onPress={() =>
-              setRowStyleMode((m) => (m === 'BOARD' ? 'WATCHLIST' : 'BOARD'))
-            }
-            style={[
-              styles.modeBadgeBtn,
-              {
-                backgroundColor: tokens.bgSurface,
-                borderColor: tokens.borderSubtle,
-              },
-            ]}
-          >
-            <Text style={[typeScale.micro, { color: tokens.brand, fontWeight: '700' }]}>
-              {rowStyleMode === 'WATCHLIST' ? 'Mẫu: WatchlistRow' : 'Mẫu: TickerRow'}
-            </Text>
-          </Pressable>
-        </HStack>
-
-        <FilterChipBar
-          options={FILTER_CHIPS}
-          selectedValues={selectedFilter}
-          onSelect={(val) => setSelectedFilter(val)}
-          toggleChip={{
-            label: 'Live 500ms',
-            active: liveTickEnabled,
-            onPress: toggleLiveTick,
-          }}
+        <TopMoversCard
+          items={MOCK_TOP_MOVERS}
+          variant="tabbed"
+          onSelectSymbol={handleOpenSymbolDetail}
         />
+
+        <VStack className="gap-3 px-4 pb-3">
+          <WidgetErrorBoundary title="Bản đồ nhiệt tạm gián đoạn">
+            <MarketHeatmap
+              items={MOCK_SECTOR_HEATMAP}
+              height={188}
+              onSelectSymbol={handleOpenSymbolDetail}
+            />
+          </WidgetErrorBoundary>
+
+          <HStack className="items-center justify-between pt-1">
+            <Text
+              style={[
+                typeScale.subtitle,
+                { color: tokens.textPrimary, fontWeight: '800' },
+              ]}
+            >
+              Bảng giá thị trường ({filteredTickers.length})
+            </Text>
+
+            <Pressable
+              onPress={() =>
+                setRowStyleMode((m) => (m === 'BOARD' ? 'WATCHLIST' : 'BOARD'))
+              }
+              style={[
+                styles.modeBadgeBtn,
+                {
+                  backgroundColor:
+                    tokens.mode === 'light'
+                      ? tokens.bgPrimary
+                      : tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+            >
+              <Text
+                style={[typeScale.micro, { color: tokens.brand, fontWeight: '700' }]}
+              >
+                {rowStyleMode === 'WATCHLIST'
+                  ? 'Mẫu: WatchlistRow'
+                  : 'Mẫu: TickerRow'}
+              </Text>
+            </Pressable>
+          </HStack>
+
+          <FilterChipBar
+            options={FILTER_CHIPS}
+            selectedValues={selectedFilter}
+            onSelect={(val) => setSelectedFilter(val)}
+            toggleChip={{
+              label: 'Live 500ms',
+              active: liveTickEnabled,
+              onPress: toggleLiveTick,
+            }}
+          />
+        </VStack>
       </VStack>
     </VStack>
   );
@@ -339,16 +373,13 @@ export default function MarketTabScreen() {
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.screen, { backgroundColor: tokens.bgPrimary }]}
+      style={[styles.screen, { backgroundColor: topCanvasBg }]}
     >
-      {/* Top Header */}
+      {/* Top Header (thuộc Vùng 1 Top Canvas) */}
       <VStack
         style={[
           styles.header,
-          {
-            backgroundColor: tokens.bgSurface,
-            borderBottomColor: tokens.borderSubtle,
-          },
+          { backgroundColor: topCanvasBg },
         ]}
       >
         <HStack className="items-center justify-between gap-2">
@@ -374,7 +405,7 @@ export default function MarketTabScreen() {
                 {
                   backgroundColor: liveTickEnabled
                     ? marketColors.upBg
-                    : tokens.bgElevated,
+                    : tokens.bgSurface,
                   borderColor: liveTickEnabled
                     ? marketColors.up
                     : tokens.borderSubtle,
@@ -411,7 +442,7 @@ export default function MarketTabScreen() {
               style={[
                 styles.iconBtn,
                 {
-                  backgroundColor: tokens.bgElevated,
+                  backgroundColor: tokens.bgSurface,
                   borderColor: tokens.borderSubtle,
                 },
               ]}
@@ -425,7 +456,7 @@ export default function MarketTabScreen() {
               style={[
                 styles.iconBtn,
                 {
-                  backgroundColor: tokens.bgElevated,
+                  backgroundColor: tokens.bgSurface,
                   borderColor: tokens.borderSubtle,
                 },
               ]}
@@ -451,7 +482,7 @@ export default function MarketTabScreen() {
               style={[
                 styles.iconBtn,
                 {
-                  backgroundColor: tokens.bgElevated,
+                  backgroundColor: tokens.bgSurface,
                   borderColor: tokens.borderSubtle,
                 },
               ]}
@@ -480,6 +511,10 @@ export default function MarketTabScreen() {
         renderItem={renderTickerItem}
         keyExtractor={(item) => item.symbol}
         ListHeaderComponent={listHeader}
+        ListFooterComponent={<View style={{ height: bottomSheetPadding }} />}
+        contentContainerStyle={styles.listContent}
+        listFooterStyle={{ flexGrow: 1, backgroundColor: tokens.bgSurface }}
+        listEmptyStyle={{ flexGrow: 1, backgroundColor: tokens.bgSurface }}
         isRefreshing={isRefreshing}
         onRefresh={() => {
           setIsRefreshing(true);
@@ -526,7 +561,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  topCanvasSection: {
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg,
+  },
+  sectionPadX: {
+    paddingHorizontal: spacing.lg,
+  },
+  mainContentSheet: {
+    marginHorizontal: 0,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    gap: spacing.md,
+  },
+  quickActionsSection: {
+    paddingTop: spacing.xl,
+    paddingHorizontal: spacing.lg,
+  },
+  listContent: {
+    flexGrow: 1,
   },
   iconBtn: {
     width: touchTarget.minWidth,
