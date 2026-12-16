@@ -1,262 +1,781 @@
-import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { TrendingUp } from 'lucide-react-native';
+import { Bell, Search, Star } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import {
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  StateEmptyError,
+  CandlestickChart,
+  CorporateActionCalendar,
+  CorporateActionCard,
+  ExchangeTag,
+  FinancialBarChart,
+  FinancialMetricsGrid,
+  FundamentalScoreBadges,
+  FundamentalsSummaryCard,
+  IndicatorToolbar,
+  LineAreaChart,
+  MetricTile,
+  NewsTickerCard,
+  OrderBookWidget,
+  PercentBadge,
+  PriceAlertBuilder,
+  PriceBadge,
+  RightsIssueCard,
+  SignalTag,
+  SymbolAvatar,
   TechnicalSignalCard,
-  type SignalAction,
+  TimeAndSalesFeed,
+  TimeframeSelector,
+  WidgetErrorBoundary,
+  formatCompactVolume,
+  formatStockPrice,
+  normalizeExchangeCode,
+  radius,
+  spacing,
+  touchTarget,
+  type TechnicalIndicatorKey,
+  typeScale,
+  useMarketColors,
+  useSemanticTokens,
 } from '@/components';
+import { Badge, BadgeText } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { HStack } from '@/components/ui/hstack';
+import { Text } from '@/components/ui/text';
 import {
-  useInstrumentsQuery,
-  useQuotesSnapshotQuery,
-  useSyncStreamSymbols,
-  useTechnicalSignal,
-} from '@/hooks';
-import { radius, spacing, typography } from '@/theme/tokens';
-import { usePalette } from '@/theme/usePalette';
-import { ApiHttpError, type InstrumentProfile } from '@/types';
-import { mapApiErrorToMessage } from '@/utils/formatters';
-import type { TechnicalSignalType } from '@/utils/technicalIndicators';
+  Toast,
+  ToastDescription,
+  ToastTitle,
+  useToast,
+} from '@/components/ui/toast';
+import { VStack } from '@/components/ui/vstack';
+import {
+  MOCK_CORPORATE_ACTION_CARDS,
+  getMockFinancialBars,
+  getMockFinancialMetrics,
+  getMockFundamentalBadges,
+  getMockFundamentalPeriods,
+  getMockIntradayLine,
+  getMockOhlcvBars,
+  getMockOrderBookForSymbol,
+  getMockTimeAndSalesForSymbol,
+} from '@/data';
+import { SearchAndNotificationModals } from '@/features/SearchAndNotificationModals';
+import { useFinPulseMockStore } from '@/store';
 
-type SignalFilter = 'ALL' | TechnicalSignalType;
-
-const SIGNAL_TO_ACTION: Record<TechnicalSignalType, SignalAction> = {
-  MUA: 'BUY',
-  BÁN: 'SELL',
-  'THEO DÕI': 'WATCH',
-};
-
-const SignalListItem = React.memo(function SignalListItem({
-  profile,
-  filter,
-  onPress,
-}: {
-  profile: InstrumentProfile;
-  filter: SignalFilter;
-  onPress: (symbol: string) => void;
-}) {
-  const { analysis, isLoading } = useTechnicalSignal(profile.symbol);
-
-  if (isLoading) {
-    return (
-      <View style={styles.itemSpacer}>
-        <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={1} />
-      </View>
-    );
-  }
-
-  if (filter !== 'ALL' && analysis.signal !== filter) {
-    return null;
-  }
-
-  return (
-    <View style={styles.itemSpacer}>
-      <TechnicalSignalCard
-        data={{
-          symbol: profile.symbol,
-          exchange: profile.exchange_code,
-          companyName: profile.company_name,
-          action: SIGNAL_TO_ACTION[analysis.signal],
-          ma20: analysis.ma20,
-          rsi14: analysis.rsi14,
-          volumeRatio: analysis.volumeRatio,
-          barCount: analysis.barCount,
-          reasons: analysis.reasons,
-        }}
-        onPress={() => onPress(profile.symbol)}
-      />
-    </View>
-  );
-});
-
-export default function SignalsTabScreen() {
+export default function AnalysisAndSignalsTabScreen() {
   const router = useRouter();
-  const { palette } = usePalette();
-  const [filter, setFilter] = useState<SignalFilter>('ALL');
+  const tokens = useSemanticTokens();
+  const marketColors = useMarketColors();
+  const toast = useToast();
 
-  const instrumentsQuery = useInstrumentsQuery({ hasQuoteOnly: false });
+  const selectedSymbol = useFinPulseMockStore((s) => s.selectedSymbol);
+  const tickers = useFinPulseMockStore((s) => s.tickers);
+  const tradesBySymbol = useFinPulseMockStore((s) => s.tradesBySymbol);
+  const signals = useFinPulseMockStore((s) => s.signals);
+  const news = useFinPulseMockStore((s) => s.news);
+  const corporateEvents = useFinPulseMockStore((s) => s.corporateEvents);
+  const rightsIssues = useFinPulseMockStore((s) => s.rightsIssues);
+  const notifications = useFinPulseMockStore((s) => s.notifications);
 
-  const instruments = useMemo(
+  const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
+  const toggleWatchlistSymbol = useFinPulseMockStore(
+    (s) => s.toggleWatchlistSymbol
+  );
+  const prepareOrderDraft = useFinPulseMockStore((s) => s.prepareOrderDraft);
+  const createPriceAlert = useFinPulseMockStore((s) => s.createPriceAlert);
+  const registerRightsIssue = useFinPulseMockStore(
+    (s) => s.registerRightsIssue
+  );
+
+  const [chartType, setChartType] = useState<'CANDLE' | 'AREA'>('CANDLE');
+  const [timeframe, setTimeframe] = useState<string>('1D');
+  const [activeIndicators, setActiveIndicators] = useState<
+    TechnicalIndicatorKey[]
+  >(['MA']);
+  const [orderBookLevels, setOrderBookLevels] = useState<3 | 10>(3);
+  const [finPeriodMode, setFinPeriodMode] = useState<'quarter' | 'annual'>(
+    'quarter'
+  );
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const [alertVisible, setAlertVisible] = useState(false);
+
+  const activeTicker = useMemo(
+    () => tickers.find((t) => t.symbol === selectedSymbol) ?? tickers[0],
+    [tickers, selectedSymbol]
+  );
+
+  const exchange = normalizeExchangeCode(activeTicker?.exchange);
+  const currentPrice = Number(
+    activeTicker?.price ?? activeTicker?.refPrice ?? 50_000
+  );
+  const refPrice = Number(activeTicker?.refPrice ?? currentPrice);
+  const ceilPrice = Number(activeTicker?.ceilPrice ?? currentPrice);
+  const floorPrice = Number(activeTicker?.floorPrice ?? currentPrice);
+  const volumeNum = Number(activeTicker?.volume ?? 0);
+
+  const candles = useMemo(
+    () => getMockOhlcvBars(activeTicker.symbol, currentPrice, exchange),
+    [activeTicker.symbol, currentPrice, exchange]
+  );
+
+  const intradayLine = useMemo(
     () =>
-      (instrumentsQuery.data?.pages ?? [])
-        .flatMap((p) => p.data)
-        .slice(0, 30),
-    [instrumentsQuery.data]
+      getMockIntradayLine(
+        activeTicker.symbol,
+        refPrice,
+        exchange,
+        currentPrice
+      ),
+    [activeTicker.symbol, refPrice, exchange, currentPrice]
   );
 
-  const symbols = useMemo(
-    () => instruments.map((i) => i.symbol),
-    [instruments]
+  const orderBook = useMemo(
+    () =>
+      getMockOrderBookForSymbol({
+        symbol: activeTicker.symbol,
+        exchange,
+        refPrice,
+        currentPrice,
+        levelsCount: orderBookLevels,
+      }),
+    [activeTicker.symbol, exchange, refPrice, currentPrice, orderBookLevels]
   );
-  useQuotesSnapshotQuery(symbols, '1d');
-  useSyncStreamSymbols(symbols);
+
+  const tradeFeed = useMemo(
+    () =>
+      tradesBySymbol[activeTicker.symbol] ??
+      getMockTimeAndSalesForSymbol({
+        symbol: activeTicker.symbol,
+        exchange,
+        refPrice,
+        currentPrice,
+      }),
+    [tradesBySymbol, activeTicker.symbol, exchange, refPrice, currentPrice]
+  );
+
+  const financialMetrics = useMemo(
+    () => getMockFinancialMetrics(activeTicker.symbol),
+    [activeTicker.symbol]
+  );
+  const financialBars = useMemo(
+    () => getMockFinancialBars(activeTicker.symbol),
+    [activeTicker.symbol]
+  );
+  const fundamentalPeriods = useMemo(
+    () => getMockFundamentalPeriods(activeTicker.symbol),
+    [activeTicker.symbol]
+  );
+  const fundamentalBadges = useMemo(
+    () => getMockFundamentalBadges(activeTicker.symbol),
+    [activeTicker.symbol]
+  );
+
+  const matchingSignal = useMemo(
+    () =>
+      signals.find((s) => s.symbol === activeTicker.symbol) ?? signals[0],
+    [signals, activeTicker.symbol]
+  );
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+
+  const showToast = (title: string, description: string) => {
+    toast.show({
+      placement: 'top',
+      duration: 2400,
+      render: ({ id }) => (
+        <Toast
+          nativeID={`toast-an-${id}`}
+          action="success"
+          variant="solid"
+          style={{
+            backgroundColor: tokens.bgSurface,
+            borderColor: marketColors.up,
+            borderWidth: 1,
+          }}
+        >
+          <ToastTitle style={{ color: tokens.textPrimary }}>{title}</ToastTitle>
+          <ToastDescription style={{ color: tokens.textSecondary }}>
+            {description}
+          </ToastDescription>
+        </Toast>
+      ),
+    });
+  };
+
+  const toggleIndicator = (ind: TechnicalIndicatorKey) => {
+    setActiveIndicators((prev) =>
+      prev.includes(ind) ? prev.filter((x) => x !== ind) : [...prev, ind]
+    );
+  };
 
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.safe, { backgroundColor: palette.bg.primary }]}
+      style={[styles.screen, { backgroundColor: tokens.bgPrimary }]}
     >
-      <View style={styles.topSection}>
-        <View style={styles.header}>
-          <View>
-            <Text style={[styles.title, { color: palette.text.primary }]}>
-              Tín hiệu Kỹ thuật
-            </Text>
-            <Text style={[styles.sub, { color: palette.text.secondary }]}>
-              Phân tích tự động MA20 · RSI(14) · Thanh khoản theo phiên
-            </Text>
-          </View>
-        </View>
+      {/* Top Symbol Control Bar */}
+      <View
+        style={[
+          styles.topBar,
+          {
+            backgroundColor: tokens.bgSurface,
+            borderBottomColor: tokens.borderSubtle,
+          },
+        ]}
+      >
+        <HStack className="items-center justify-between gap-2">
+          <Pressable
+            onPress={() => setSearchVisible(true)}
+            style={[
+              styles.symbolPill,
+              {
+                backgroundColor: tokens.bgElevated,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            <SymbolAvatar
+              symbol={activeTicker.symbol}
+              exchange={exchange}
+              sector={activeTicker.sector}
+              size={30}
+            />
+            <VStack className="flex-1">
+              <HStack className="items-center gap-1.5">
+                <Text
+                  style={[
+                    typeScale.subtitle,
+                    { color: tokens.textPrimary, fontWeight: '800' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {activeTicker.ticker}
+                </Text>
+                <ExchangeTag exchange={exchange} />
+              </HStack>
+              <Text
+                style={[typeScale.micro, { color: tokens.textMuted }]}
+                numberOfLines={1}
+              >
+                {activeTicker.companyName}
+              </Text>
+            </VStack>
+            <Search size={16} color={tokens.brand} />
+          </Pressable>
 
-        <View style={styles.filterRow}>
-          {(['ALL', 'MUA', 'THEO DÕI', 'BÁN'] as const).map((opt) => {
-            const active = filter === opt;
-            return (
-              <Pressable
-                key={opt}
-                onPress={() => setFilter(opt)}
+          <HStack className="items-center gap-1.5">
+            <Pressable
+              onPress={() => toggleWatchlistSymbol(activeTicker.symbol)}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: activeTicker.isWatched
+                    ? tokens.brandSoft
+                    : tokens.bgElevated,
+                  borderColor: activeTicker.isWatched
+                    ? tokens.brand
+                    : tokens.borderSubtle,
+                },
+              ]}
+              accessibilityLabel="Theo dõi Watchlist"
+            >
+              <Star
+                size={17}
+                color={
+                  activeTicker.isWatched ? tokens.brand : tokens.textMuted
+                }
+                fill={activeTicker.isWatched ? tokens.brand : 'transparent'}
+              />
+            </Pressable>
+
+            <Pressable
+              onPress={() => setAlertVisible(true)}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+              accessibilityLabel="Cảnh báo giá"
+            >
+              <Bell size={17} color={tokens.textPrimary} />
+              {unreadCount > 0 ? (
+                <Badge
+                  style={[
+                    styles.notiBadge,
+                    { backgroundColor: marketColors.down },
+                  ]}
+                >
+                  <BadgeText style={styles.notiBadgeText}>
+                    {unreadCount > 9 ? '9+' : String(unreadCount)}
+                  </BadgeText>
+                </Badge>
+              ) : null}
+            </Pressable>
+          </HStack>
+        </HStack>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Price & Reference Overview Card (PriceBadge, PercentBadge, SignalTag, MetricTile) */}
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          <VStack className="gap-3">
+            <HStack className="items-center justify-between gap-2">
+              <PriceBadge
+                price={activeTicker.price}
+                refPrice={refPrice}
+                ceilPrice={ceilPrice}
+                floorPrice={floorPrice}
+                change={activeTicker.change}
+                changePercent={activeTicker.changePercent}
+                size="lg"
+                showChangePill
+              />
+
+              <VStack className="items-end gap-1.5">
+                {matchingSignal ? (
+                  <SignalTag action={matchingSignal.action} size="md" />
+                ) : null}
+                <PercentBadge
+                  percent={activeTicker.changePercent}
+                  size="sm"
+                />
+              </VStack>
+            </HStack>
+
+            <HStack className="gap-2">
+              <MetricTile
+                label="Trần"
+                value={formatStockPrice(ceilPrice)}
+                valueColor={marketColors.ceil}
+              />
+              <MetricTile
+                label="Tham chiếu"
+                value={formatStockPrice(refPrice)}
+                valueColor={marketColors.ref}
+              />
+              <MetricTile
+                label="Sàn"
+                value={formatStockPrice(floorPrice)}
+                valueColor={marketColors.floor}
+              />
+              <MetricTile
+                label="Khối lượng"
+                value={formatCompactVolume(volumeNum)}
+              />
+            </HStack>
+          </VStack>
+        </Card>
+
+        {/* Chart Mode Switch + Timeframe + Indicator Toolbar + Candlestick / LineArea */}
+        <VStack className="gap-2">
+          <HStack className="items-center justify-between gap-2">
+            <Text
+              style={[
+                typeScale.subtitle,
+                { color: tokens.textPrimary, fontWeight: '800' },
+              ]}
+            >
+              Biểu đồ kỹ thuật ({timeframe})
+            </Text>
+
+            <HStack className="gap-1.5">
+              {(
+                [
+                  { id: 'CANDLE', label: 'Nến OHLCV' },
+                  { id: 'AREA', label: 'Đường trong ngày' },
+                ] as const
+              ).map((opt) => {
+                const active = chartType === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => setChartType(opt.id)}
+                    style={[
+                      styles.pillBtn,
+                      {
+                        backgroundColor: active
+                          ? tokens.brand
+                          : tokens.bgSurface,
+                        borderColor: active
+                          ? tokens.brand
+                          : tokens.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typeScale.micro,
+                        {
+                          color: active ? '#FFFFFF' : tokens.textSecondary,
+                          fontWeight: '700',
+                        },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </HStack>
+          </HStack>
+
+          <TimeframeSelector selected={timeframe} onSelect={setTimeframe} />
+
+          <WidgetErrorBoundary title="Biểu đồ đang gặp sự cố">
+            {chartType === 'CANDLE' ? (
+              <CandlestickChart
+                bars={candles}
+                height={250}
+                activeIndicators={activeIndicators}
+              />
+            ) : (
+              <Card
                 style={[
-                  styles.chip,
+                  styles.card,
                   {
-                    backgroundColor: active
-                      ? palette.accent.brandSoft
-                      : palette.bg.surface,
-                    borderColor: active
-                      ? palette.accent.brand
-                      : palette.border.subtle,
+                    backgroundColor: tokens.bgSurface,
+                    borderColor: tokens.borderSubtle,
                   },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.chipText,
-                    {
-                      color: active
-                        ? palette.accent.brand
-                        : palette.text.secondary,
-                    },
-                  ]}
-                >
-                  {opt === 'ALL' ? 'Tất cả' : opt}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+                <LineAreaChart
+                  data={intradayLine.points}
+                  referenceValue={intradayLine.refPrice}
+                  height={210}
+                  formatValue={(v) => formatStockPrice(v)}
+                />
+              </Card>
+            )}
+          </WidgetErrorBoundary>
 
-      {instrumentsQuery.isLoading ? (
-        <View style={styles.padded}>
-          <StateEmptyError mode="loading" skeletonVariant="card" skeletonCount={2} />
-        </View>
-      ) : instrumentsQuery.isError ? (
-        <View style={styles.padded}>
-          <StateEmptyError
-            mode="error"
-            description={
-              instrumentsQuery.error instanceof ApiHttpError
-                ? mapApiErrorToMessage(instrumentsQuery.error.code)
-                : instrumentsQuery.error instanceof Error
-                  ? instrumentsQuery.error.message
-                  : 'Đã xảy ra lỗi kết nối.'
-            }
-            onAction={() => instrumentsQuery.refetch()}
+          <IndicatorToolbar
+            activeIndicators={activeIndicators}
+            onToggle={toggleIndicator}
           />
-        </View>
-      ) : (
-        <FlashList
-          data={instruments}
-          keyExtractor={(item) => item.symbol}
-          refreshControl={
-            <RefreshControl
-              refreshing={instrumentsQuery.isRefetching}
-              onRefresh={() => {
-                instrumentsQuery.refetch();
+        </VStack>
+
+        {/* Deep Order Book (3/10 levels -> tap jumps to Tab 3 Trade) + Time & Sales Feed */}
+        <VStack className="gap-2.5">
+          <HStack className="items-center justify-between">
+            <Text
+              style={[
+                typeScale.subtitle,
+                { color: tokens.textPrimary, fontWeight: '800' },
+              ]}
+            >
+              Sổ lệnh & Khớp lệnh
+            </Text>
+
+            <Pressable
+              onPress={() => setOrderBookLevels((lv) => (lv === 3 ? 10 : 3))}
+              style={[
+                styles.pillBtn,
+                {
+                  backgroundColor: tokens.bgSurface,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  typeScale.micro,
+                  { color: tokens.brand, fontWeight: '700' },
+                ]}
+              >
+                {orderBookLevels === 3 ? 'Mở rộng 10 bước' : 'Thu gọn 3 bước'}
+              </Text>
+            </Pressable>
+          </HStack>
+
+          <OrderBookWidget
+            key={`${activeTicker.symbol}-${orderBookLevels}`}
+            data={orderBook}
+            refPrice={refPrice}
+            ceilPrice={ceilPrice}
+            floorPrice={floorPrice}
+            defaultLevels={orderBookLevels}
+            onSelectPrice={(price, side) => {
+              prepareOrderDraft({
+                symbol: activeTicker.symbol,
+                side,
+                price,
+              });
+              router.push('/(tabs)/trade');
+            }}
+          />
+
+          <TimeAndSalesFeed
+            trades={tradeFeed}
+            refPrice={refPrice}
+            ceilPrice={ceilPrice}
+            floorPrice={floorPrice}
+            maxItems={12}
+          />
+        </VStack>
+
+        {/* Signals List (BUY / SELL / HOLD / WATCH) */}
+        <VStack className="gap-2">
+          <Text
+            style={[
+              typeScale.subtitle,
+              { color: tokens.textPrimary, fontWeight: '800' },
+            ]}
+          >
+            Tín hiệu kỹ thuật đa mã
+          </Text>
+          {signals.map((sig, idx) => (
+            <TechnicalSignalCard
+              key={sig.symbol ?? idx}
+              data={sig}
+              onPress={() => {
+                if (sig.symbol) selectSymbol(sig.symbol);
               }}
-              tintColor={palette.accent.brand}
             />
-          }
-          renderItem={({ item }) => (
-            <SignalListItem
-              profile={item}
-              filter={filter}
-              onPress={(symbol) =>
-                router.push({
-                  pathname: '/instrument/[symbol]',
-                  params: { symbol },
-                })
-              }
+          ))}
+        </VStack>
+
+        {/* Financial Metrics (with Popover) & Financial Bar Chart & Fundamentals */}
+        <VStack className="gap-2.5">
+          <FinancialMetricsGrid
+            metrics={financialMetrics}
+            title={`Chỉ số tài chính · ${activeTicker.ticker}`}
+            asOf="2026-12-14"
+            detailNotes={[
+              {
+                id: 'pe',
+                title: 'P/E & Định giá',
+                content:
+                  'P/E tính theo EPS 4 quý gần nhất. Room ngoại được cập nhật theo sở hữu nước ngoài tối đa tại VSD.',
+              },
+            ]}
+          />
+
+          <HStack className="items-center justify-between pt-1">
+            <Text
+              style={[
+                typeScale.subtitle,
+                { color: tokens.textPrimary, fontWeight: '800' },
+              ]}
+            >
+              Kết quả kinh doanh
+            </Text>
+            <HStack className="gap-1.5">
+              {(
+                [
+                  { id: 'quarter', label: 'Theo Quý' },
+                  { id: 'annual', label: 'Theo Năm' },
+                ] as const
+              ).map((opt) => {
+                const active = finPeriodMode === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => setFinPeriodMode(opt.id)}
+                    style={[
+                      styles.pillBtn,
+                      {
+                        backgroundColor: active
+                          ? tokens.brand
+                          : tokens.bgSurface,
+                        borderColor: active
+                          ? tokens.brand
+                          : tokens.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typeScale.micro,
+                        {
+                          color: active ? '#FFFFFF' : tokens.textSecondary,
+                          fontWeight: '700',
+                        },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </HStack>
+          </HStack>
+
+          <FinancialBarChart
+            data={
+              finPeriodMode === 'quarter'
+                ? financialBars.quarterly
+                : financialBars.annual
+            }
+            title={`Doanh thu & LNST (${finPeriodMode === 'quarter' ? 'Quý' : 'Năm'})`}
+          />
+
+          <FundamentalScoreBadges badges={fundamentalBadges} />
+
+          <FundamentalsSummaryCard
+            periods={fundamentalPeriods}
+            periodType={finPeriodMode}
+            onChangePeriodType={setFinPeriodMode}
+          />
+        </VStack>
+
+        {/* News, Corporate Action Calendar & Rights Issues */}
+        <VStack className="gap-2.5">
+          <Text
+            style={[
+              typeScale.subtitle,
+              { color: tokens.textPrimary, fontWeight: '800' },
+            ]}
+          >
+            Tin tức & Lịch sự kiện
+          </Text>
+
+          {news.map((article) => (
+            <NewsTickerCard
+              key={article.id}
+              article={article}
+              onPressSymbol={(sym) => selectSymbol(sym)}
             />
-          )}
-          ListEmptyComponent={
-            <View style={styles.padded}>
-              <StateEmptyError
-                mode="empty"
-                title="Chưa có dữ liệu tính tín hiệu"
-                description="Không có mã chứng khoán nào khả dụng để phân tích kỹ thuật."
-                icon={<TrendingUp size={22} color={palette.accent.brand} />}
-              />
-            </View>
-          }
-        />
-      )}
+          ))}
+
+          <CorporateActionCalendar
+            events={corporateEvents}
+            monthLabel="Tháng 12/2026"
+            onSelectSymbol={(sym) => selectSymbol(sym)}
+          />
+
+          {MOCK_CORPORATE_ACTION_CARDS.map((ca) => (
+            <CorporateActionCard
+              key={ca.actionId}
+              item={ca}
+              onPressSymbol={(sym) => selectSymbol(sym)}
+            />
+          ))}
+
+          <Text
+            style={[
+              typeScale.subtitle,
+              { color: tokens.textPrimary, fontWeight: '800', marginTop: 4 },
+            ]}
+          >
+            Thực hiện quyền mua cổ phiếu
+          </Text>
+          {rightsIssues.map((ri) => (
+            <RightsIssueCard
+              key={ri.id}
+              item={ri}
+              onConfirmRegister={(itemId, qty) => {
+                registerRightsIssue(itemId, qty);
+                showToast(
+                  'Đăng ký quyền mua thành công',
+                  `Đã xác nhận đăng ký ${qty.toLocaleString('en-US')} cổ phiếu phát hành thêm.`
+                );
+              }}
+            />
+          ))}
+        </VStack>
+      </ScrollView>
+
+      <PriceAlertBuilder
+        visible={alertVisible}
+        symbol={activeTicker.symbol}
+        onClose={() => setAlertVisible(false)}
+        onSave={(cfg) => {
+          createPriceAlert(cfg);
+          setAlertVisible(false);
+          showToast(
+            'Đã lưu cảnh báo giá',
+            `${activeTicker.ticker} (${cfg.condition}) đã đẩy vào Trung tâm Thông báo.`
+          );
+        }}
+      />
+
+      <SearchAndNotificationModals
+        searchVisible={searchVisible}
+        onCloseSearch={() => setSearchVisible(false)}
+        notificationsVisible={notificationsVisible}
+        onCloseNotifications={() => setNotificationsVisible(false)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  topSection: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
+  screen: {
+    flex: 1,
   },
-  header: {
+  topBar: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  symbolPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: spacing.sm,
-  },
-  title: {
-    fontSize: typography.sizes.xl,
-    fontWeight: '800',
-  },
-  sub: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    flexWrap: 'wrap',
-  },
-  chip: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
-    paddingVertical: 7,
+    paddingVertical: spacing.xs + 2,
+    minHeight: touchTarget.minHeight,
+  },
+  iconBtn: {
+    width: touchTarget.minWidth,
+    height: touchTarget.minHeight,
     borderRadius: radius.full,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
-  chipText: {
-    fontSize: typography.sizes.xs,
-    fontWeight: '700',
+  notiBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  itemSpacer: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm + 2,
+  notiBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
   },
-  padded: {
+  scrollContent: {
     padding: spacing.lg,
-    gap: spacing.sm,
+    gap: spacing.lg,
+    paddingBottom: spacing.xxxl,
+  },
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md + 2,
+  },
+  pillBtn: {
+    minHeight: touchTarget.minHeight,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

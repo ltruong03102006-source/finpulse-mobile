@@ -1,484 +1,568 @@
 import { useRouter } from 'expo-router';
-import { SunMoon } from 'lucide-react-native';
-import React, { useMemo } from 'react';
 import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+  Activity,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Bell,
+  FileSpreadsheet,
+  Gift,
+  Headphones,
+  Moon,
+  Pause,
+  Play,
+  Search,
+  ShieldCheck,
+  Sun,
+  Wallet,
+} from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   FilterChipBar,
-  SearchInput,
-  StateEmptyError,
-  TICKER_ROW_HEIGHT,
+  MarketBreadthBar,
+  MarketHeatmap,
+  MarketIndexTicker,
+  QuickActionGrid,
+  SessionStatusBanner,
+  SubAccountSwitcher,
+  SwipeableRow,
   TickerRow,
   TopMoversCard,
   VirtualizedPriceList,
+  WatchlistRow,
+  WidgetErrorBoundary,
+  radius,
+  spacing,
+  touchTarget,
+  type FilterChipOption,
+  type QuickActionItem,
+  type SessionPhase,
   type TickerRowData,
-  type TopMoverItem,
+  typeScale,
+  useMarketColors,
+  useSemanticTokens,
 } from '@/components';
+import { Badge, BadgeText } from '@/components/ui/badge';
+import { HStack } from '@/components/ui/hstack';
+import { Text } from '@/components/ui/text';
+import { VStack } from '@/components/ui/vstack';
 import {
-  useDebounce,
-  useInstrumentsQuery,
-  useQuotesSnapshotQuery,
-  useSyncStreamSymbols,
-} from '@/hooks';
+  MOCK_MARKET_BREADTH,
+  MOCK_MARKET_INDICES,
+  MOCK_SECTOR_HEATMAP,
+  MOCK_TOP_MOVERS,
+  MOCK_VN30_SYMBOLS,
+} from '@/data';
 import {
-  useFilterStore,
-  useLiveQuoteStore,
-  useScenarioStore,
-  useWatchlistStore,
-} from '@/store';
-import { radius, spacing, typography } from '@/theme/tokens';
-import { usePalette } from '@/theme/usePalette';
-import type { InstrumentProfile, LiveQuote } from '@/types';
-import { extractTicker, mapApiErrorToMessage } from '@/utils/formatters';
-import { computeQuoteMetrics, computeSimulatedBands } from '@/utils/stockMath';
-import { ApiHttpError } from '@/types';
+  QuickActionsModalHost,
+  type QuickActionModalKey,
+} from '@/features/QuickActionsModalHost';
+import { SearchAndNotificationModals } from '@/features/SearchAndNotificationModals';
+import { useFinPulseMockStore, useThemeStore } from '@/store';
 
-const EXCHANGE_OPTIONS = [
-  { label: 'Tất cả', value: 'ALL' },
-  { label: 'HOSE', value: 'HOSE' },
-  { label: 'HNX', value: 'HNX' },
-  { label: 'UPCOM', value: 'UPCOM' },
+const FILTER_CHIPS: FilterChipOption[] = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'WATCHLIST', label: 'Watchlist' },
+  { value: 'VN30', label: 'VN30' },
+  { value: 'HOSE', label: 'HOSE' },
+  { value: 'HNX', label: 'HNX' },
+  { value: 'UPCOM', label: 'UPCOM' },
 ];
 
-function buildTickerRowData(
-  profile: InstrumentProfile,
-  quote: LiveQuote | undefined,
-  isWatched: boolean,
-  enableSimulatedBands: boolean
-): TickerRowData {
-  const metrics = computeQuoteMetrics(quote);
-  const refPrice = quote?.refPrice ?? quote?.open ?? null;
-  let ceilPrice = quote?.ceilingPrice ?? null;
-  let floorPrice = quote?.floorPrice ?? null;
-  if ((!ceilPrice || !floorPrice) && enableSimulatedBands && refPrice) {
-    const sim = computeSimulatedBands(refPrice, profile.exchange_code);
-    if (sim) {
-      ceilPrice = ceilPrice ?? sim.ceiling;
-      floorPrice = floorPrice ?? sim.floor;
-    }
-  }
-  return {
-    symbol: profile.symbol,
-    ticker: extractTicker(profile.symbol),
-    exchange: profile.exchange_code,
-    companyName: profile.company_name,
-    sector: profile.sector,
-    price: metrics.close,
-    refPrice,
-    ceilPrice,
-    floorPrice,
-    change: metrics.change,
-    changePercent: metrics.changePercent,
-    volume: quote?.volume ?? null,
-    isWatched,
-  };
-}
-
-const ConnectedMarketRow = React.memo(function ConnectedMarketRow({
-  profile,
-  isWatched,
-  enableSimulatedBands,
-  onToggleWatchlist,
-  onPress,
-}: {
-  profile: InstrumentProfile;
-  isWatched: boolean;
-  enableSimulatedBands: boolean;
-  onToggleWatchlist: (symbol: string) => void;
-  onPress: (symbol: string) => void;
-}) {
-  const quote = useLiveQuoteStore((s) => s.quotesBySymbol[profile.symbol]);
-  const item = useMemo(
-    () => buildTickerRowData(profile, quote, isWatched, enableSimulatedBands),
-    [profile, quote, isWatched, enableSimulatedBands]
-  );
-  return (
-    <TickerRow
-      item={item}
-      onToggleWatchlist={onToggleWatchlist}
-      onPress={onPress}
-    />
-  );
-});
+const SESSION_CYCLE: SessionPhase[] = [
+  'CONTINUOUS',
+  'BREAK',
+  'CLOSED',
+  'ATO',
+  'ATC',
+  'OFFLINE',
+];
 
 export default function MarketTabScreen() {
   const router = useRouter();
-  const { palette, toggleTheme } = usePalette();
+  const tokens = useSemanticTokens();
+  const marketColors = useMarketColors();
 
-  const searchQuery = useFilterStore((s) => s.searchQuery);
-  const setSearchQuery = useFilterStore((s) => s.setSearchQuery);
-  const exchange = useFilterStore((s) => s.exchange);
-  const setExchange = useFilterStore((s) => s.setExchange);
-  const sector = useFilterStore((s) => s.sector);
-  const hasQuoteOnly = useFilterStore((s) => s.hasQuoteOnly);
-  const setHasQuoteOnly = useFilterStore((s) => s.setHasQuoteOnly);
-  const sortBy = useFilterStore((s) => s.sortBy);
-  const sortDir = useFilterStore((s) => s.sortDir);
-  const resetFilters = useFilterStore((s) => s.resetFilters);
+  const themeMode = useThemeStore((s) => s.mode);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
-  const scenario = useScenarioStore((s) => s.scenario);
-  const enableSimulatedBands = useScenarioStore((s) => s.enableSimulatedBands);
-  const quotesBySymbol = useLiveQuoteStore((s) => s.quotesBySymbol);
-  const restMode = useLiveQuoteStore((s) => s.restMode);
-  const restNotice = useLiveQuoteStore((s) => s.restNotice);
-  const watchlistSymbols = useWatchlistStore((s) => s.symbols);
-  const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
+  const tickers = useFinPulseMockStore((s) => s.tickers);
+  const subAccounts = useFinPulseMockStore((s) => s.subAccounts);
+  const activeSubAccountId = useFinPulseMockStore((s) => s.activeSubAccountId);
+  const sessionPhase = useFinPulseMockStore((s) => s.sessionPhase);
+  const liveTickEnabled = useFinPulseMockStore((s) => s.liveTickEnabled);
+  const notifications = useFinPulseMockStore((s) => s.notifications);
 
-  const debouncedQuery = useDebounce(searchQuery, 220);
+  const setActiveSubAccount = useFinPulseMockStore(
+    (s) => s.setActiveSubAccount
+  );
+  const setSessionPhase = useFinPulseMockStore((s) => s.setSessionPhase);
+  const toggleLiveTick = useFinPulseMockStore((s) => s.toggleLiveTick);
+  const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
+  const toggleWatchlistSymbol = useFinPulseMockStore(
+    (s) => s.toggleWatchlistSymbol
+  );
+  const prepareOrderDraft = useFinPulseMockStore((s) => s.prepareOrderDraft);
 
-  const instrumentsQuery = useInstrumentsQuery({
-    q: debouncedQuery,
-    exchange,
-    sector,
-    hasQuoteOnly,
-    sortBy,
-    sortDir,
-  });
+  const [selectedFilter, setSelectedFilter] = useState<string>('ALL');
+  const [selectedIndexCode, setSelectedIndexCode] = useState<string>('VN-INDEX');
+  const [rowStyleMode, setRowStyleMode] = useState<'BOARD' | 'WATCHLIST'>('BOARD');
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const instruments = useMemo(() => {
-    const pages = instrumentsQuery.data?.pages ?? [];
-    return pages.flatMap((page) => page.data);
-  }, [instrumentsQuery.data]);
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const [activeQuickModal, setActiveQuickModal] =
+    useState<QuickActionModalKey>(null);
 
-  const loadedSymbols = useMemo(
-    () => instruments.slice(0, 50).map((item) => item.symbol),
-    [instruments]
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
   );
 
-  const moverItems = useMemo<TopMoverItem[]>(() => {
-    return instruments
-      .map((profile): TopMoverItem | null => {
-        const quote = quotesBySymbol[profile.symbol];
-        if (!quote) {
-          return null;
-        }
-        const metrics = computeQuoteMetrics(quote);
-        const refPrice = quote.refPrice ?? quote.open ?? null;
-        let ceilPrice = quote.ceilingPrice ?? null;
-        let floorPrice = quote.floorPrice ?? null;
-        if ((!ceilPrice || !floorPrice) && enableSimulatedBands && refPrice) {
-          const sim = computeSimulatedBands(refPrice, profile.exchange_code);
-          if (sim) {
-            ceilPrice = ceilPrice ?? sim.ceiling;
-            floorPrice = floorPrice ?? sim.floor;
-          }
-        }
-        return {
-          symbol: profile.symbol,
-          ticker: extractTicker(profile.symbol),
-          exchange: profile.exchange_code,
-          companyName: profile.company_name,
-          price: metrics.close ?? quote.close,
-          refPrice,
-          ceilPrice,
-          floorPrice,
-          changePercent: metrics.changePercent,
-          volume: quote.volume,
-        };
-      })
-      .filter((x): x is TopMoverItem => x !== null);
-  }, [instruments, quotesBySymbol, enableSimulatedBands]);
-
-  const quotesQuery = useQuotesSnapshotQuery(loadedSymbols, '1d');
-  useSyncStreamSymbols(loadedSymbols);
-
-  const handleRefresh = () => {
-    instrumentsQuery.refetch();
-    if (loadedSymbols.length > 0) {
-      quotesQuery.refetch();
+  const filteredTickers = useMemo(() => {
+    switch (selectedFilter) {
+      case 'WATCHLIST':
+        return tickers.filter((t) => t.isWatched);
+      case 'VN30':
+        return tickers.filter((t) => MOCK_VN30_SYMBOLS.includes(t.symbol));
+      case 'HOSE':
+      case 'HNX':
+      case 'UPCOM':
+        return tickers.filter((t) => t.exchange === selectedFilter);
+      default:
+        return tickers;
     }
+  }, [tickers, selectedFilter]);
+
+  const quickActions: QuickActionItem[] = useMemo(
+    () => [
+      {
+        id: 'DEPOSIT',
+        label: 'Nộp tiền',
+        icon: <ArrowDownToLine size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'WITHDRAW',
+        label: 'Rút tiền',
+        icon: <ArrowUpFromLine size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'CASH_ADVANCE',
+        label: 'Ứng tiền',
+        icon: <Wallet size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'SMART_OTP',
+        label: 'SmartOTP',
+        icon: <ShieldCheck size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'IPO_RIGHTS',
+        label: 'IPO / Quyền',
+        icon: <Gift size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'STATEMENTS',
+        label: 'Sao kê',
+        icon: <FileSpreadsheet size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'ALERTS',
+        label: 'Cảnh báo',
+        icon: <Bell size={20} color={tokens.brand} />,
+      },
+      {
+        id: 'SUPPORT',
+        label: 'Hỗ trợ',
+        icon: <Headphones size={20} color={tokens.brand} />,
+      },
+    ],
+    [tokens.brand]
+  );
+
+  const handleOpenSymbolDetail = (symbol: string) => {
+    selectSymbol(symbol);
+    router.push('/(tabs)/signals');
   };
 
-  const handleOpenDetail = (symbol: string) => {
-    router.push({
-      pathname: '/instrument/[symbol]',
-      params: { symbol },
-    });
+  const handleQuickAction = (actionId: string) => {
+    if (actionId === 'IPO_RIGHTS') {
+      router.push('/(tabs)/signals');
+      return;
+    }
+    setActiveQuickModal(actionId as QuickActionModalKey);
   };
 
-  const isInitialLoading = instrumentsQuery.isLoading;
-  const isError = instrumentsQuery.isError;
+  const handleCycleSession = () => {
+    const idx = SESSION_CYCLE.indexOf(sessionPhase);
+    const next = SESSION_CYCLE[(idx + 1) % SESSION_CYCLE.length];
+    setSessionPhase(next);
+  };
+
+  const renderTickerItem = ({ item }: { item: TickerRowData }) => {
+    const priceNum = Number(item.price ?? item.refPrice ?? 0);
+    return (
+      <SwipeableRow
+        leftActions={[
+          {
+            key: 'buy',
+            label: 'Mua',
+            tone: 'buy',
+            onPress: () => {
+              prepareOrderDraft({
+                symbol: item.symbol,
+                side: 'BUY',
+                price: priceNum,
+              });
+              router.push('/(tabs)/trade');
+            },
+          },
+        ]}
+        rightActions={[
+          {
+            key: 'sell',
+            label: 'Bán',
+            tone: 'sell',
+            onPress: () => {
+              prepareOrderDraft({
+                symbol: item.symbol,
+                side: 'SELL',
+                price: priceNum,
+              });
+              router.push('/(tabs)/trade');
+            },
+          },
+          {
+            key: 'watch',
+            label: item.isWatched ? 'Bỏ TD' : 'Theo dõi',
+            tone: 'brand',
+            onPress: () => toggleWatchlistSymbol(item.symbol),
+          },
+        ]}
+      >
+        {selectedFilter === 'WATCHLIST' || rowStyleMode === 'WATCHLIST' ? (
+          <WatchlistRow item={item} onPress={handleOpenSymbolDetail} />
+        ) : (
+          <TickerRow
+            item={item}
+            showSparklineSlot
+            onPress={handleOpenSymbolDetail}
+            onToggleWatchlist={toggleWatchlistSymbol}
+          />
+        )}
+      </SwipeableRow>
+    );
+  };
+
+  const listHeader = (
+    <VStack className="gap-3 px-4 pb-3 pt-2">
+      {sessionPhase !== 'CONTINUOUS' ? (
+        <SessionStatusBanner
+          phase={sessionPhase}
+          variant="banner"
+          message={`Đang mô phỏng trạng thái phiên ${sessionPhase}. Bấm nút bên phải hoặc vào header để đổi lại phiên liên tục.`}
+          onRetry={() => setSessionPhase('CONTINUOUS')}
+        />
+      ) : null}
+
+      <MarketIndexTicker
+        indices={MOCK_MARKET_INDICES}
+        selectedCode={selectedIndexCode}
+        onSelectIndex={setSelectedIndexCode}
+      />
+
+      <MarketBreadthBar {...MOCK_MARKET_BREADTH} />
+
+      <QuickActionGrid items={quickActions} onPressAction={handleQuickAction} />
+
+      <TopMoversCard
+        items={MOCK_TOP_MOVERS}
+        variant="tabbed"
+        onSelectSymbol={handleOpenSymbolDetail}
+      />
+
+      <WidgetErrorBoundary title="Bản đồ nhiệt tạm gián đoạn">
+        <MarketHeatmap
+          items={MOCK_SECTOR_HEATMAP}
+          height={188}
+          onSelectSymbol={handleOpenSymbolDetail}
+        />
+      </WidgetErrorBoundary>
+
+      <HStack className="items-center justify-between pt-1">
+        <Text
+          style={[
+            typeScale.subtitle,
+            { color: tokens.textPrimary, fontWeight: '800' },
+          ]}
+        >
+          Bảng giá thị trường ({filteredTickers.length})
+        </Text>
+
+        <Pressable
+          onPress={() =>
+            setRowStyleMode((m) => (m === 'BOARD' ? 'WATCHLIST' : 'BOARD'))
+          }
+          style={[
+            styles.modeBadgeBtn,
+            {
+              backgroundColor: tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          <Text style={[typeScale.micro, { color: tokens.brand, fontWeight: '700' }]}>
+            {rowStyleMode === 'WATCHLIST' ? 'Mẫu: WatchlistRow' : 'Mẫu: TickerRow'}
+          </Text>
+        </Pressable>
+      </HStack>
+
+      <FilterChipBar
+        options={FILTER_CHIPS}
+        selectedValues={selectedFilter}
+        onSelect={(val) => setSelectedFilter(val)}
+        toggleChip={{
+          label: 'Live 500ms',
+          active: liveTickEnabled,
+          onPress: toggleLiveTick,
+        }}
+      />
+    </VStack>
+  );
 
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.safe, { backgroundColor: palette.bg.primary }]}
+      style={[styles.screen, { backgroundColor: tokens.bgPrimary }]}
     >
-      <View style={styles.topSection}>
-        <View style={styles.header}>
-          <View>
-            <Text style={[styles.brand, { color: palette.text.primary }]}>
-              FinPulse
-            </Text>
-            <Text style={[styles.sub, { color: palette.text.secondary }]}>
-              Thị trường Chứng khoán Việt Nam
-            </Text>
-          </View>
-
-          <View style={styles.headerRight}>
-            <Pressable
-              onPress={toggleTheme}
-              hitSlop={8}
+      {/* Top Header */}
+      <VStack
+        style={[
+          styles.header,
+          {
+            backgroundColor: tokens.bgSurface,
+            borderBottomColor: tokens.borderSubtle,
+          },
+        ]}
+      >
+        <HStack className="items-center justify-between gap-2">
+          <HStack className="items-center gap-2 flex-1">
+            <Text
               style={[
-                styles.iconBtn,
-                {
-                  backgroundColor: palette.bg.surface,
-                  borderColor: palette.border.subtle,
-                },
+                typeScale.title,
+                { color: tokens.textPrimary, fontWeight: '800' },
               ]}
             >
-              <SunMoon size={16} color={palette.text.primary} />
+              FinPulse
+            </Text>
+            <Pressable onPress={handleCycleSession}>
+              <SessionStatusBanner phase={sessionPhase} variant="compact" />
             </Pressable>
-          </View>
-        </View>
+          </HStack>
 
-        <SearchInput value={searchQuery} onChangeText={setSearchQuery} />
-
-        <FilterChipBar
-          options={EXCHANGE_OPTIONS}
-          selectedValues={exchange}
-          onSelect={(val) => setExchange(val as typeof exchange)}
-          toggleChip={{
-            label: 'Có giá',
-            active: hasQuoteOnly,
-            onPress: () => setHasQuoteOnly(!hasQuoteOnly),
-          }}
-          onOpenAdvancedFilter={() => router.push('/modals/filter')}
-        />
-
-        {restMode === 'FALLBACK_MOCK' && restNotice ? (
-          <View
-            style={[
-              styles.scenarioPill,
-              {
-                backgroundColor: palette.bg.surface,
-                borderColor: palette.border.strong,
-              },
-            ]}
-          >
-            <Text
-              style={[styles.scenarioText, { color: palette.text.secondary }]}
-              numberOfLines={2}
+          <HStack className="items-center gap-1.5">
+            <Pressable
+              onPress={toggleLiveTick}
+              style={[
+                styles.livePill,
+                {
+                  backgroundColor: liveTickEnabled
+                    ? marketColors.upBg
+                    : tokens.bgElevated,
+                  borderColor: liveTickEnabled
+                    ? marketColors.up
+                    : tokens.borderSubtle,
+                },
+              ]}
+              accessibilityLabel="Bật tắt Live Tick 500ms"
             >
-              {restNotice}
-            </Text>
-          </View>
-        ) : null}
-
-        {scenario !== 'default' ? (
-          <Pressable
-            onPress={() => router.push('/modals/scenario-switcher')}
-            style={[
-              styles.scenarioPill,
-              {
-                backgroundColor: palette.stock.refBg,
-                borderColor: palette.stock.ref,
-              },
-            ]}
-          >
-            <Text style={[styles.scenarioText, { color: palette.stock.ref }]}>
-              Chế độ kiểm thử đang bật: {scenario} (chạm để thay đổi)
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {isInitialLoading ? (
-        <View style={styles.skeletonWrap}>
-          <StateEmptyError
-            mode="loading"
-            skeletonVariant="row"
-            skeletonCount={6}
-          />
-        </View>
-      ) : isError ? (
-        <View style={styles.paddedBlock}>
-          <StateEmptyError
-            mode="error"
-            description={
-              instrumentsQuery.error instanceof ApiHttpError
-                ? mapApiErrorToMessage(instrumentsQuery.error.code)
-                : instrumentsQuery.error instanceof Error
-                  ? instrumentsQuery.error.message
-                  : 'Đã xảy ra lỗi kết nối.'
-            }
-            onAction={() => instrumentsQuery.refetch()}
-          />
-        </View>
-      ) : (
-        <VirtualizedPriceList
-          data={instruments}
-          keyExtractor={(item) => item.symbol}
-          isRefreshing={instrumentsQuery.isRefetching}
-          onRefresh={handleRefresh}
-          emptyTitle="Không có mã chứng khoán phù hợp"
-          emptyDescription="Thử xóa bộ lọc hoặc đổi từ khóa tìm kiếm."
-          emptyActionLabel="Xóa bộ lọc"
-          onEmptyAction={resetFilters}
-          ListHeaderComponent={
-            instruments.length > 0 ? (
-              <View style={styles.listHeaderWrap}>
-                <TopMoversCard
-                  items={moverItems}
-                  variant="strip"
-                  onSelectSymbol={handleOpenDetail}
-                />
-                <View style={styles.tableHeadingRow}>
-                  <Text
-                    style={[
-                      styles.tableHeading,
-                      { color: palette.text.secondary },
-                    ]}
-                  >
-                    DANH SÁCH MÃ ({instruments.length})
-                  </Text>
-                  <Text
-                    style={[styles.tableHeading, { color: palette.text.muted }]}
-                  >
-                    GIÁ / BIẾN ĐỘNG
-                  </Text>
-                </View>
-              </View>
-            ) : null
-          }
-          renderItem={({ item }) => (
-            <ConnectedMarketRow
-              profile={item}
-              isWatched={watchlistSymbols.includes(item.symbol)}
-              enableSimulatedBands={enableSimulatedBands}
-              onToggleWatchlist={toggleWatchlist}
-              onPress={handleOpenDetail}
-            />
-          )}
-          onEndReached={() => {
-            if (
-              instrumentsQuery.hasNextPage &&
-              !instrumentsQuery.isFetchingNextPage
-            ) {
-              instrumentsQuery.fetchNextPage();
-            }
-          }}
-          onEndReachedThreshold={0.3}
-          ListFooterComponent={
-            instrumentsQuery.isFetchingNextPage ? (
-              <View style={styles.footerLoader}>
-                <ActivityIndicator color={palette.accent.brand} />
-              </View>
-            ) : instrumentsQuery.hasNextPage ? (
-              <Pressable
-                onPress={() => instrumentsQuery.fetchNextPage()}
+              {liveTickEnabled ? (
+                <Pause size={13} color={marketColors.up} />
+              ) : (
+                <Play size={13} color={tokens.brand} />
+              )}
+              <Activity
+                size={13}
+                color={liveTickEnabled ? marketColors.up : tokens.textMuted}
+              />
+              <Text
                 style={[
-                  styles.loadMoreBtn,
+                  typeScale.micro,
                   {
-                    backgroundColor: palette.bg.surface,
-                    borderColor: palette.border.subtle,
+                    color: liveTickEnabled
+                      ? marketColors.up
+                      : tokens.textSecondary,
+                    fontWeight: '700',
                   },
                 ]}
               >
-                <Text
+                {liveTickEnabled ? '500ms' : 'Tick'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setSearchVisible(true)}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+              accessibilityLabel="Mở tìm kiếm"
+            >
+              <Search size={17} color={tokens.textPrimary} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => setNotificationsVisible(true)}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+              accessibilityLabel="Mở thông báo"
+            >
+              <Bell size={17} color={tokens.textPrimary} />
+              {unreadCount > 0 ? (
+                <Badge
                   style={[
-                    styles.loadMoreText,
-                    { color: palette.accent.brand },
+                    styles.notiBadge,
+                    { backgroundColor: marketColors.down },
                   ]}
                 >
-                  Tải thêm mã chứng khoán
-                </Text>
-              </Pressable>
-            ) : null
-          }
-        />
-      )}
+                  <BadgeText style={styles.notiBadgeText}>
+                    {unreadCount > 9 ? '9+' : String(unreadCount)}
+                  </BadgeText>
+                </Badge>
+              ) : null}
+            </Pressable>
+
+            <Pressable
+              onPress={toggleTheme}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+              accessibilityLabel="Đổi giao diện Sáng Tối"
+            >
+              {themeMode === 'dark' ? (
+                <Sun size={17} color={tokens.textPrimary} />
+              ) : (
+                <Moon size={17} color={tokens.textPrimary} />
+              )}
+            </Pressable>
+          </HStack>
+        </HStack>
+
+        <View style={{ marginTop: spacing.sm }}>
+          <SubAccountSwitcher
+            accounts={subAccounts}
+            selectedId={activeSubAccountId}
+            onSelect={setActiveSubAccount}
+          />
+        </View>
+      </VStack>
+
+      <VirtualizedPriceList
+        data={filteredTickers}
+        renderItem={renderTickerItem}
+        keyExtractor={(item) => item.symbol}
+        ListHeaderComponent={listHeader}
+        isRefreshing={isRefreshing}
+        onRefresh={() => {
+          setIsRefreshing(true);
+          setTimeout(() => setIsRefreshing(false), 350);
+        }}
+        emptyTitle={
+          selectedFilter === 'WATCHLIST'
+            ? 'Danh sách Watchlist đang trống'
+            : 'Không tìm thấy mã phù hợp'
+        }
+        emptyDescription={
+          selectedFilter === 'WATCHLIST'
+            ? 'Vuốt trái trên bất kỳ cổ phiếu nào hoặc bấm biểu tượng sao để thêm vào Watchlist.'
+            : 'Thử chọn bộ lọc sàn khác hoặc khôi phục về Tất cả.'
+        }
+        emptyActionLabel="Xem tất cả mã"
+        onEmptyAction={() => setSelectedFilter('ALL')}
+      />
+
+      <SearchAndNotificationModals
+        searchVisible={searchVisible}
+        onCloseSearch={() => setSearchVisible(false)}
+        notificationsVisible={notificationsVisible}
+        onCloseNotifications={() => setNotificationsVisible(false)}
+        onQuickFeature={(featId) => {
+          if (featId === 'feat-vietqr') setActiveQuickModal('DEPOSIT');
+          if (featId === 'feat-margin') router.push('/(tabs)/portfolio');
+        }}
+      />
+
+      <QuickActionsModalHost
+        activeModal={activeQuickModal}
+        onClose={() => setActiveQuickModal(null)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  screen: {
     flex: 1,
   },
-  topSection: {
+  header: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    gap: spacing.sm + 2,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brand: {
-    fontSize: typography.sizes.xl,
-    fontWeight: '800',
-  },
-  sub: {
-    fontSize: typography.sizes.xs,
-    marginTop: 2,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: touchTarget.minWidth,
+    height: touchTarget.minHeight,
+    borderRadius: radius.full,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  scenarioPill: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  scenarioText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  skeletonWrap: {
-    flex: 1,
-  },
-  paddedBlock: {
-    padding: spacing.lg,
-  },
-  listHeaderWrap: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.md,
-  },
-  tableHeadingRow: {
+  livePill: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-  },
-  tableHeading: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  footerLoader: {
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-  },
-  loadMoreBtn: {
-    margin: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radius.md,
+    gap: 4,
+    paddingHorizontal: 10,
+    minHeight: touchTarget.minHeight,
+    borderRadius: radius.full,
     borderWidth: 1,
-    alignItems: 'center',
   },
-  loadMoreText: {
-    fontSize: typography.sizes.sm,
-    fontWeight: '700',
+  notiBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notiBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  modeBadgeBtn: {
+    borderWidth: 1,
+    borderRadius: radius.full,
+    paddingHorizontal: 12,
+    minHeight: touchTarget.minHeight,
+    justifyContent: 'center',
   },
 });
