@@ -12,7 +12,6 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 
 import { Box } from '../ui/box';
-import { Card } from '../ui/card';
 import { Pressable } from '../ui/pressable';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
@@ -86,62 +85,47 @@ export function QuickActionGrid({
   };
 
   return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <Box style={styles.grid}>
-        {items.map((item) => (
-          <Pressable
-            key={item.id}
-            onPress={() => onPressAction(item.id)}
-            style={styles.cell}
-          >
-            <VStack className="items-center gap-1.5">
-              <Box
-                style={[
-                  styles.iconTile,
-                  {
-                    backgroundColor: tokens.brandSoft,
-                    borderColor: tokens.borderSubtle,
-                  },
-                ]}
-              >
-                {item.icon ?? renderDefaultIcon(item.id)}
-              </Box>
-              <Text
-                style={[
-                  typeScale.micro,
-                  {
-                    color: tokens.textPrimary,
-                    fontWeight: '700',
-                    textAlign: 'center',
-                  },
-                ]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              >
-                {item.label}
-              </Text>
-            </VStack>
-          </Pressable>
-        ))}
-      </Box>
-    </Card>
+    <Box style={styles.grid}>
+      {items.map((item) => (
+        <Pressable
+          key={item.id}
+          onPress={() => onPressAction(item.id)}
+          style={styles.cell}
+        >
+          <VStack className="items-center gap-1.5">
+            <Box
+              style={[
+                styles.iconTile,
+                {
+                  backgroundColor: tokens.brandSoft,
+                  borderColor: tokens.borderSubtle,
+                },
+              ]}
+            >
+              {item.icon ?? renderDefaultIcon(item.id)}
+            </Box>
+            <Text
+              style={[
+                typeScale.micro,
+                {
+                  color: tokens.textPrimary,
+                  fontWeight: '700',
+                  textAlign: 'center',
+                },
+              ]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+            >
+              {item.label}
+            </Text>
+          </VStack>
+        </Pressable>
+      ))}
+    </Box>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    padding: spacing.md,
-  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

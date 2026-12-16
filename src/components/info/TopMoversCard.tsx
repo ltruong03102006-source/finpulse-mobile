@@ -2,7 +2,7 @@ import { Flame } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { Card } from '../ui/card';
+import { Box } from '../ui/box';
 import { HStack } from '../ui/hstack';
 import { Pressable } from '../ui/pressable';
 import { Tabs, TabsList, TabsTrigger, TabsTriggerText } from '../ui/tabs';
@@ -17,7 +17,6 @@ import {
   useMarketColors,
 } from '../theme/marketColors';
 import {
-  elevation,
   radius,
   spacing,
   touchTarget,
@@ -136,18 +135,20 @@ export function TopMoversCard({
     );
     const pair = getPriceTonePair(tone, marketColors);
 
+    const tileBg =
+      tokens.mode === 'light' ? tokens.bgPrimary : tokens.bgElevated;
+
     return (
       <Pressable
         key={item.symbol}
         onPress={() => onSelectSymbol(item.symbol)}
         style={{ minHeight: touchTarget.minHeight }}
       >
-        <Card
+        <Box
           style={[
             styles.moverTile,
-            elevation.sm,
             {
-              backgroundColor: tokens.bgSurface,
+              backgroundColor: tileBg,
               borderColor: tokens.borderSubtle,
             },
           ]}
@@ -192,7 +193,7 @@ export function TopMoversCard({
               {formatCompactVolume(item.volume)}
             </Text>
           </HStack>
-        </Card>
+        </Box>
       </Pressable>
     );
   };
