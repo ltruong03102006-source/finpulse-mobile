@@ -1,11 +1,12 @@
-import { MessageCircle, Phone, Star } from 'lucide-react-native';
+import { ChevronRight, MessageCircle, Phone, Star } from 'lucide-react-native';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Avatar, AvatarFallbackText, AvatarImage } from '../ui/avatar';
 import { Button, ButtonText } from '../ui/button';
 import { Card } from '../ui/card';
 import { HStack } from '../ui/hstack';
+import { Pressable } from '../ui/pressable';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 import { useMarketColors } from '../theme/marketColors';
@@ -20,6 +21,7 @@ import type { BrokerContact } from '../types/uiModels';
 
 export interface BrokerContactCardProps {
   broker: BrokerContact;
+  variant?: 'card' | 'flat';
   onCallPress: (phone: string) => void;
   onMessagePress: (brokerId: string) => void;
 }
@@ -29,6 +31,7 @@ export interface BrokerContactCardProps {
  */
 export function BrokerContactCard({
   broker,
+  variant = 'card',
   onCallPress,
   onMessagePress,
 }: BrokerContactCardProps) {
@@ -42,6 +45,150 @@ export function BrokerContactCard({
     .map((p) => p[0] ?? '')
     .join('')
     .toUpperCase();
+
+  if (variant === 'flat') {
+    return (
+      <VStack>
+        <HStack style={styles.flatProfileRow}>
+          <Avatar
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: radius.full,
+              backgroundColor: tokens.brandSoft,
+              borderWidth: 1,
+              borderColor: tokens.brand,
+            }}
+          >
+            {broker.avatarUrl ? (
+              <AvatarImage source={{ uri: broker.avatarUrl }} />
+            ) : (
+              <AvatarFallbackText
+                style={{ color: tokens.brand, fontWeight: '800', fontSize: 15 }}
+              >
+                {initials}
+              </AvatarFallbackText>
+            )}
+          </Avatar>
+
+          <VStack className="flex-1 gap-0.5">
+            <HStack className="items-center justify-between gap-2">
+              <Text
+                style={[
+                  typeScale.subtitle,
+                  { color: tokens.textPrimary, fontWeight: '800', flex: 1 },
+                ]}
+                numberOfLines={1}
+                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+              >
+                {broker.name}
+              </Text>
+              {broker.rating !== undefined ? (
+                <HStack className="items-center gap-1">
+                  <Star
+                    size={13}
+                    color={marketColors.ref}
+                    fill={marketColors.ref}
+                  />
+                  <Text
+                    style={[
+                      typeScale.caption,
+                      tabularNumsStyle,
+                      { color: tokens.textPrimary, fontWeight: '700' },
+                    ]}
+                    maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+                  >
+                    {broker.rating.toFixed(1)}
+                  </Text>
+                </HStack>
+              ) : null}
+            </HStack>
+
+            <Text
+              style={[typeScale.caption, { color: tokens.textSecondary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+            >
+              {`Mã CV: ${broker.brokerCode} · ${broker.branchName}`}
+            </Text>
+          </VStack>
+        </HStack>
+
+        <View
+          style={[styles.hairline, { backgroundColor: tokens.borderSubtle }]}
+        />
+
+        <Pressable
+          onPress={() => onCallPress(broker.phone)}
+          style={({ pressed }) => [
+            styles.flatActionRow,
+            { backgroundColor: pressed ? tokens.bgElevated : 'transparent' },
+          ]}
+        >
+          <HStack className="items-center gap-3 flex-1">
+            <View style={[styles.iconTint, { backgroundColor: marketColors.upBg }]}>
+              <Phone size={18} color={marketColors.up} />
+            </View>
+            <VStack className="flex-1">
+              <Text
+                style={[
+                  typeScale.bodySmall,
+                  { color: tokens.textPrimary, fontWeight: '600' },
+                ]}
+              >
+                Gọi điện chuyên viên
+              </Text>
+              <Text
+                style={[
+                  typeScale.micro,
+                  tabularNumsStyle,
+                  { color: tokens.textMuted },
+                ]}
+              >
+                {broker.phone}
+              </Text>
+            </VStack>
+          </HStack>
+          <ChevronRight size={18} color={tokens.textMuted} />
+        </Pressable>
+
+        <View
+          style={[
+            styles.hairlineIndented,
+            { backgroundColor: tokens.borderSubtle },
+          ]}
+        />
+
+        <Pressable
+          onPress={() => onMessagePress(broker.id)}
+          style={({ pressed }) => [
+            styles.flatActionRow,
+            { backgroundColor: pressed ? tokens.bgElevated : 'transparent' },
+          ]}
+        >
+          <HStack className="items-center gap-3 flex-1">
+            <View style={[styles.iconTint, { backgroundColor: tokens.brandSoft }]}>
+              <MessageCircle size={18} color={tokens.brand} />
+            </View>
+            <VStack className="flex-1">
+              <Text
+                style={[
+                  typeScale.bodySmall,
+                  { color: tokens.textPrimary, fontWeight: '600' },
+                ]}
+              >
+                Nhắn tin CSKH trực tuyến
+              </Text>
+              <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
+                Phản hồi nhanh trong phiên giao dịch
+              </Text>
+            </VStack>
+          </HStack>
+          <ChevronRight size={18} color={tokens.textMuted} />
+        </Pressable>
+      </VStack>
+    );
+  }
 
   return (
     <Card
@@ -166,7 +313,37 @@ export function BrokerContactCard({
 const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
-    borderRadius: radius.xl,
+    borderRadius: 18,
     padding: spacing.lg,
+  },
+  flatProfileRow: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+  },
+  flatActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 54,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+  },
+  iconTint: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hairline: {
+    height: StyleSheet.hairlineWidth,
+    width: '100%',
+  },
+  hairlineIndented: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: spacing.lg + 32 + spacing.md,
   },
 });

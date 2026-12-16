@@ -22,6 +22,7 @@ import { formatVndAmount } from '../utils/format';
 
 export interface PaywallPricingCardProps {
   plan: PaywallPlan;
+  variant?: 'card' | 'flat';
   onSelectPlan: (planId: string) => void;
 }
 
@@ -30,23 +31,14 @@ export interface PaywallPricingCardProps {
  */
 export function PaywallPricingCard({
   plan,
+  variant = 'card',
   onSelectPlan,
 }: PaywallPricingCardProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
 
-  return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: plan.recommended ? tokens.brand : tokens.borderSubtle,
-          borderWidth: plan.recommended ? 1.5 : 1,
-        },
-      ]}
-    >
-      <VStack className="gap-3">
+  const inner = (
+    <VStack className="gap-3">
         <HStack className="items-center justify-between gap-2">
           <HStack className="items-center gap-2">
             <Crown size={18} color={tokens.warning} />
@@ -133,15 +125,12 @@ export function PaywallPricingCard({
         </VStack>
 
         <Button
+          variant={plan.recommended ? 'default' : 'outline'}
           onPress={() => onSelectPlan(plan.id)}
           style={{
             minHeight: touchTarget.minHeight,
-            backgroundColor: plan.recommended
-              ? tokens.brand
-              : tokens.bgElevated,
-            borderColor: plan.recommended
-              ? tokens.brand
-              : tokens.borderStrong,
+            backgroundColor: plan.recommended ? tokens.brand : 'transparent',
+            borderColor: plan.recommended ? tokens.brand : tokens.borderStrong,
             borderWidth: 1,
             borderRadius: radius.md,
             marginTop: 4,
@@ -161,13 +150,35 @@ export function PaywallPricingCard({
           </ButtonText>
         </Button>
       </VStack>
+  );
+
+  if (variant === 'flat') {
+    return <VStack style={styles.flatWrap}>{inner}</VStack>;
+  }
+
+  return (
+    <Card
+      style={[
+        styles.card,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: plan.recommended ? tokens.brand : tokens.borderSubtle,
+          borderWidth: plan.recommended ? 1.5 : 1,
+        },
+      ]}
+    >
+      {inner}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: radius.xl,
+    borderRadius: 18,
     padding: spacing.lg,
+  },
+  flatWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
   },
 });

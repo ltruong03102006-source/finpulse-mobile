@@ -176,11 +176,8 @@ export function YieldCalculatorSlider({
 
         <Box
           style={[
-            styles.resultBox,
-            {
-              backgroundColor: tokens.bgElevated,
-              borderColor: tokens.borderSubtle,
-            },
+            styles.resultSection,
+            { borderTopColor: tokens.borderSubtle },
           ]}
         >
           <HStack className="items-center justify-between">
@@ -239,10 +236,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  resultBox: {
-    borderRadius: radius.md,
-    borderWidth: 1,
-    padding: spacing.md,
+  resultSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
     gap: spacing.xs + 2,
   },
 });

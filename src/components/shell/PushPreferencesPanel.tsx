@@ -128,9 +128,14 @@ export function PushPreferencesPanel({
   const isCard = variant === 'card';
 
   const body = (
-    <VStack className="gap-3">
+    <VStack>
       {/* Master Push Toggle */}
-      <HStack className="items-center justify-between gap-3">
+      <HStack
+        style={[
+          styles.masterRow,
+          !isCard ? styles.flatInset : undefined,
+        ]}
+      >
         <HStack className="items-center gap-2.5 flex-1">
           <Box
             style={[
@@ -170,57 +175,70 @@ export function PushPreferencesPanel({
       </HStack>
 
       <View
-        style={[styles.divider, { backgroundColor: tokens.borderSubtle }]}
+        style={[
+          styles.divider,
+          !isCard ? styles.indentedDivider : undefined,
+          { backgroundColor: tokens.borderSubtle },
+        ]}
       />
 
       {/* Category Channels */}
       <VStack style={{ opacity: prefs.enabled ? 1 : 0.45 }}>
         {channels.map((ch, idx) => (
-          <HStack
-            key={ch.key}
-            style={[
-              styles.row,
-              idx < channels.length - 1
-                ? {
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: tokens.borderSubtle,
-                  }
-                : undefined,
-            ]}
-          >
-            <Box style={[styles.rowIcon, { backgroundColor: ch.iconBg }]}>
-              {ch.icon}
-            </Box>
-            <VStack className="flex-1 gap-0.5">
-              <Text
+          <React.Fragment key={ch.key}>
+            <HStack
+              style={[
+                styles.row,
+                !isCard ? styles.flatInset : undefined,
+              ]}
+            >
+              <Box style={[styles.rowIcon, { backgroundColor: ch.iconBg }]}>
+                {ch.icon}
+              </Box>
+              <VStack className="flex-1 gap-0.5">
+                <Text
+                  style={[
+                    typeScale.bodySmall,
+                    { color: tokens.textPrimary, fontWeight: '600' },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                >
+                  {ch.label}
+                </Text>
+                <Text
+                  style={[typeScale.micro, { color: tokens.textMuted }]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                >
+                  {ch.subtitle}
+                </Text>
+              </VStack>
+              <Switch
+                disabled={!prefs.enabled}
+                value={prefs[ch.key]}
+                onValueChange={(v) => updateField(ch.key, v)}
+              />
+            </HStack>
+            {idx < channels.length - 1 ? (
+              <View
                 style={[
-                  typeScale.bodySmall,
-                  { color: tokens.textPrimary, fontWeight: '700' },
+                  styles.divider,
+                  !isCard ? styles.indentedDivider : undefined,
+                  { backgroundColor: tokens.borderSubtle },
                 ]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              >
-                {ch.label}
-              </Text>
-              <Text
-                style={[typeScale.micro, { color: tokens.textMuted }]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              >
-                {ch.subtitle}
-              </Text>
-            </VStack>
-            <Switch
-              disabled={!prefs.enabled}
-              value={prefs[ch.key]}
-              onValueChange={(v) => updateField(ch.key, v)}
-            />
-          </HStack>
+              />
+            ) : null}
+          </React.Fragment>
         ))}
       </VStack>
 
       <View
-        style={[styles.divider, { backgroundColor: tokens.borderSubtle }]}
+        style={[
+          styles.divider,
+          !isCard ? styles.indentedDivider : undefined,
+          { backgroundColor: tokens.borderSubtle },
+        ]}
       />
 
       {/* Sound & Quiet Hours */}
@@ -228,21 +246,13 @@ export function PushPreferencesPanel({
         <HStack
           style={[
             styles.row,
-            {
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: tokens.borderSubtle,
-            },
+            !isCard ? styles.flatInset : undefined,
           ]}
         >
           <Box
             style={[
               styles.rowIcon,
-              {
-                backgroundColor:
-                  tokens.mode === 'light'
-                    ? tokens.bgElevated
-                    : tokens.bgSurface,
-              },
+              { backgroundColor: tokens.bgElevated },
             ]}
           >
             <Volume2 size={16} color={tokens.textSecondary} />
@@ -251,7 +261,7 @@ export function PushPreferencesPanel({
             <Text
               style={[
                 typeScale.bodySmall,
-                { color: tokens.textPrimary, fontWeight: '700' },
+                { color: tokens.textPrimary, fontWeight: '600' },
               ]}
               maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
             >
@@ -271,16 +281,24 @@ export function PushPreferencesPanel({
           />
         </HStack>
 
-        <HStack style={styles.row}>
+        <View
+          style={[
+            styles.divider,
+            !isCard ? styles.indentedDivider : undefined,
+            { backgroundColor: tokens.borderSubtle },
+          ]}
+        />
+
+        <HStack
+          style={[
+            styles.row,
+            !isCard ? styles.flatInset : undefined,
+          ]}
+        >
           <Box
             style={[
               styles.rowIcon,
-              {
-                backgroundColor:
-                  tokens.mode === 'light'
-                    ? tokens.bgElevated
-                    : tokens.bgSurface,
-              },
+              { backgroundColor: tokens.bgElevated },
             ]}
           >
             <Moon size={16} color={tokens.textSecondary} />
@@ -324,22 +342,36 @@ export function PushPreferencesPanel({
 }
 
 const styles = StyleSheet.create({
+  masterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    minHeight: 54,
+    paddingVertical: 12,
+  },
   masterIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.md,
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    width: '100%',
+  },
+  indentedDivider: {
+    marginLeft: spacing.lg + 32 + spacing.md,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    minHeight: 54,
+    paddingVertical: 12,
+  },
+  flatInset: {
+    paddingHorizontal: spacing.lg,
   },
   rowIcon: {
     width: 32,

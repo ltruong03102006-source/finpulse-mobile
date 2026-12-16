@@ -37,7 +37,7 @@ export interface SubAccountSwitcherProps {
   accounts: SubAccountItem[];
   selectedId: string;
   onSelect: (accountId: string) => void;
-  variant?: 'row' | 'pill';
+  variant?: 'row' | 'pill' | 'flat';
   label?: string;
   trailIcon?: 'chevron-down' | 'chevron-right';
 }
@@ -330,12 +330,16 @@ export function SubAccountSwitcher({
         <Pressable
           onPress={() => setSheetOpen(true)}
           style={({ pressed }) => [
-            styles.rowTrigger,
-            {
-              backgroundColor: tokens.bgElevated,
-              borderColor: tokens.borderSubtle,
-              opacity: pressed ? 0.9 : 1,
-            },
+            variant === 'flat' ? styles.flatTrigger : styles.rowTrigger,
+            variant === 'flat'
+              ? {
+                  backgroundColor: pressed ? tokens.bgElevated : 'transparent',
+                }
+              : {
+                  backgroundColor: tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                  opacity: pressed ? 0.9 : 1,
+                },
           ]}
           accessibilityRole="button"
           accessibilityLabel={`Đổi tiểu khoản, đang chọn Tiểu khoản ${active.code} ${meta.label}`}
@@ -453,6 +457,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.lg,
     borderWidth: 1,
+  },
+  flatTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 54,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
   },
   iconWrap: {
     width: 36,
