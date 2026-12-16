@@ -8,7 +8,6 @@ import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 import { PriceBadge } from '../atoms/PriceBadge';
 import { ExchangeTag } from '../atoms/SignalTag';
-import { SymbolAvatar } from '../atoms/SymbolAvatar';
 import { SparklineMiniChart } from '../charts/SparklineMiniChart';
 import { PriceFlashCell } from '../motion/PriceFlashCell';
 import { useMarketColors } from '../theme/marketColors';
@@ -63,14 +62,7 @@ export const TickerRow = React.memo(
           },
         ]}
       >
-        <SymbolAvatar
-          symbol={item.symbol}
-          sector={item.sector}
-          exchange={item.exchange}
-          size={40}
-        />
-
-        <VStack className="flex-1 gap-0.5">
+        <VStack className="flex-1 min-w-0 gap-0.5">
           <HStack className="items-center gap-1.5">
             <Text
               style={[
@@ -101,6 +93,7 @@ export const TickerRow = React.memo(
           <Text
             style={[typeScale.caption, { color: tokens.textSecondary }]}
             numberOfLines={1}
+            ellipsizeMode="tail"
             maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
           >
             {item.companyName}
