@@ -5,6 +5,10 @@ import type {
   RegisterPayload,
   VerifyOtpPayload,
 } from '@/components/auth/authTypes';
+import {
+  getNextSeasonalTheme,
+  type SeasonalThemeId,
+} from '@/components/auth/seasonalThemes';
 import { normalizeVnPhone } from '@/components/auth/vnPhoneUtils';
 import type { ChartDrawingItem } from '@/components/charts/chartTypes';
 import type {
@@ -162,8 +166,10 @@ export interface FinPulseMockState {
   ekyc: EkycWorkflowState;
   mockRegisteredUsers: MockAuthUser[];
   currentUser: MockAuthUser | null;
+  recentAuthUser: MockAuthUser | null;
   isAuthenticated: boolean;
   mockOtpCode: string;
+  selectedAuthTheme: SeasonalThemeId;
   chartOpenSymbols: string[];
   chartTimeframe: string;
   chartIndicatorsBySymbol: Record<string, TechnicalIndicatorKey[]>;
@@ -231,6 +237,8 @@ export interface FinPulseMockState {
   requestLoginOtp: (phone: string) => AuthActionResult;
   requestRegisterOtp: (payload: RegisterPayload) => AuthActionResult;
   verifyAuthOtp: (payload: VerifyOtpPayload) => AuthActionResult;
+  setSelectedAuthTheme: (themeId: SeasonalThemeId) => void;
+  cycleAuthTheme: () => void;
   logoutAuth: () => void;
 }
 
@@ -530,8 +538,14 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
       },
     ],
     currentUser: null,
+    recentAuthUser: {
+      fullName: 'Nguyễn Văn An',
+      phone: '0912345678',
+      createdAt: '2026-01-15T09:00:00.000Z',
+    },
     isAuthenticated: false,
     mockOtpCode: '123456',
+    selectedAuthTheme: 'christmas_newyear',
     chartOpenSymbols: ['HOSE:FPT', 'HOSE:SSI', 'HOSE:VNM'],
     chartTimeframe: 'D',
     chartIndicatorsBySymbol: {},
@@ -1390,7 +1404,11 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
           (u) => normalizeVnPhone(u.phone) === cleanPhone
         );
         if (existing) {
-          set({ currentUser: existing, isAuthenticated: true });
+          set({
+            currentUser: existing,
+            recentAuthUser: existing,
+            isAuthenticated: true,
+          });
           return { ok: true };
         }
         const newUser: MockAuthUser = {
@@ -1401,6 +1419,7 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
         set((prev) => ({
           mockRegisteredUsers: [newUser, ...prev.mockRegisteredUsers],
           currentUser: newUser,
+          recentAuthUser: newUser,
           isAuthenticated: true,
         }));
         return { ok: true };
@@ -1417,9 +1436,20 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
           suggestSwitchMode: 'register',
         };
       }
-      set({ currentUser: found, isAuthenticated: true });
+      set({
+        currentUser: found,
+        recentAuthUser: found,
+        isAuthenticated: true,
+      });
       return { ok: true };
     },
+
+    setSelectedAuthTheme: (selectedAuthTheme) => set({ selectedAuthTheme }),
+
+    cycleAuthTheme: () =>
+      set((prev) => ({
+        selectedAuthTheme: getNextSeasonalTheme(prev.selectedAuthTheme),
+      })),
 
     logoutAuth: () =>
       set({
