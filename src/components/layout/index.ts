@@ -6,3 +6,4 @@ export * from './IndicatorToolbar';
 export * from './CorporateActionCalendar';
 export * from './DateTimeRangePicker';
 export * from './InAppSupportChat';
+export * from './ModalBottomSheet';
