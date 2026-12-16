@@ -6,12 +6,13 @@ import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { vpbankWsService } from '@/services/vpbankWsService';
 import { useThemeStore } from '@/store/useThemeStore';
 import { getThemePalette } from '@/theme/tokens';
 
+import { BiometricLockScreen, PrivacyBlurOverlay } from '@/components';
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
 import '@/global.css';
+import { useFinPulseMockStore } from '@/store';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -26,14 +27,15 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   const mode = useThemeStore((s) => s.mode);
+  const privacyShieldEnabled = useFinPulseMockStore(
+    (s) => s.privacyShieldEnabled
+  );
+  const biometricLocked = useFinPulseMockStore((s) => s.biometricLocked);
+  const setBiometricLocked = useFinPulseMockStore((s) => s.setBiometricLocked);
   const palette = getThemePalette(mode);
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
-    vpbankWsService.connect();
-    return () => {
-      vpbankWsService.disconnect();
-    };
   }, []);
 
   const navTheme = {
@@ -83,6 +85,18 @@ export default function RootLayout() {
                 options={{ presentation: 'modal', headerShown: false }}
               />
             </Stack>
+            <BiometricLockScreen
+              visible={biometricLocked}
+              onUnlockBiometric={() => setBiometricLocked(false)}
+              onSubmitPin={(pin) => {
+                if (pin === '123456' || pin.length === 6) {
+                  setBiometricLocked(false);
+                  return true;
+                }
+                return false;
+              }}
+            />
+            <PrivacyBlurOverlay enabled={privacyShieldEnabled} />
           </ThemeProvider>
         </QueryClientProvider>
       </GluestackUIProvider>
