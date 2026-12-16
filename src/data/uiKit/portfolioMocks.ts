@@ -3,6 +3,8 @@ import type {
   BankAccountItem,
   CashAdvancePreview,
   CashTransactionItem,
+  MonthlyCashFlowItem,
+  MonthlyPnlItem,
   PortfolioSummary,
   PositionCardData,
   SettlementMilestone,
@@ -340,3 +342,60 @@ export const MOCK_CASH_TRANSACTIONS: CashTransactionItem[] = [
     symbol: 'HOSE:SSI',
   },
 ];
+
+export const MOCK_MONTHLY_PNL_BY_SUB_ACCOUNT: Record<string, MonthlyPnlItem[]> = {
+  'sub-01': [
+    { month: 'T7', pnl: 9_400_000 },
+    { month: 'T8', pnl: -4_200_000 },
+    { month: 'T9', pnl: 14_800_000 },
+    { month: 'T10', pnl: -3_100_000 },
+    { month: 'T11', pnl: 16_200_000 },
+    { month: 'T12', pnl: 19_700_000 },
+  ],
+  'sub-06': [
+    { month: 'T7', pnl: 34_200_000 },
+    { month: 'T8', pnl: -15_800_000 },
+    { month: 'T9', pnl: 48_500_000 },
+    { month: 'T10', pnl: -11_400_000 },
+    { month: 'T11', pnl: 62_300_000 },
+    { month: 'T12', pnl: 46_500_000 },
+  ],
+  'sub-08': [
+    { month: 'T7', pnl: 5_600_000 },
+    { month: 'T8', pnl: -2_900_000 },
+    { month: 'T9', pnl: 7_200_000 },
+    { month: 'T10', pnl: 4_100_000 },
+    { month: 'T11', pnl: -1_800_000 },
+    { month: 'T12', pnl: 12_200_000 },
+  ],
+};
+
+export const MOCK_MONTHLY_CASH_FLOW_BY_SUB_ACCOUNT: Record<
+  string,
+  MonthlyCashFlowItem[]
+> = {
+  'sub-01': [
+    { month: 'T7', deposit: 60_000_000, withdraw: 15_000_000 },
+    { month: 'T8', deposit: 40_000_000, withdraw: 20_000_000 },
+    { month: 'T9', deposit: 85_000_000, withdraw: 10_000_000 },
+    { month: 'T10', deposit: 30_000_000, withdraw: 25_000_000 },
+    { month: 'T11', deposit: 70_000_000, withdraw: 18_000_000 },
+    { month: 'T12', deposit: 50_000_000, withdraw: 12_000_000 },
+  ],
+  'sub-06': [
+    { month: 'T7', deposit: 180_000_000, withdraw: 45_000_000 },
+    { month: 'T8', deposit: 120_000_000, withdraw: 75_000_000 },
+    { month: 'T9', deposit: 210_000_000, withdraw: 30_000_000 },
+    { month: 'T10', deposit: 95_000_000, withdraw: 110_000_000 },
+    { month: 'T11', deposit: 160_000_000, withdraw: 55_000_000 },
+    { month: 'T12', deposit: 140_000_000, withdraw: 40_000_000 },
+  ],
+  'sub-08': [
+    { month: 'T7', deposit: 35_000_000, withdraw: 10_000_000 },
+    { month: 'T8', deposit: 25_000_000, withdraw: 15_000_000 },
+    { month: 'T9', deposit: 45_000_000, withdraw: 8_000_000 },
+    { month: 'T10', deposit: 30_000_000, withdraw: 12_000_000 },
+    { month: 'T11', deposit: 50_000_000, withdraw: 20_000_000 },
+    { month: 'T12', deposit: 40_000_000, withdraw: 10_000_000 },
+  ],
+};

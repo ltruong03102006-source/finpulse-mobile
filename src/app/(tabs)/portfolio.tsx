@@ -2,14 +2,19 @@ import { useRouter } from 'expo-router';
 import { FileSpreadsheet } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import {
   AssetAllocationDonut,
   CashAdvancePanel,
+  CashFlowBarChart,
   CashTransactionRow,
   LinkedBankManager,
   MarginHealthGauge,
+  MonthlyPnlChart,
   PortfolioHeroCard,
   PositionRowCard,
   SettlementTimeline,
@@ -21,18 +26,20 @@ import {
   VietQRDepositCard,
   WithdrawCashPanel,
   formatVndAmount,
+  getSoftCardStyle,
   radius,
   spacing,
   touchTarget,
   type AllocationSlice,
   type LineAreaPoint,
+  type NavTimeframeKey,
   type WithdrawCashPayload,
   typeScale,
   useMarketColors,
   useSemanticTokens,
 } from '@/components';
+import { Box } from '@/components/ui/box';
 import { Button, ButtonText } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { HStack } from '@/components/ui/hstack';
 import { Text } from '@/components/ui/text';
 import {
@@ -42,7 +49,12 @@ import {
   useToast,
 } from '@/components/ui/toast';
 import { VStack } from '@/components/ui/vstack';
-import { MOCK_CASH_ADVANCE_PREVIEW, MOCK_VIETQR_DEPOSIT } from '@/data';
+import {
+  MOCK_CASH_ADVANCE_PREVIEW,
+  MOCK_MONTHLY_CASH_FLOW_BY_SUB_ACCOUNT,
+  MOCK_MONTHLY_PNL_BY_SUB_ACCOUNT,
+  MOCK_VIETQR_DEPOSIT,
+} from '@/data';
 import { useFinPulseMockStore } from '@/store';
 
 type PortfolioSectionTab = 'HOLDINGS' | 'CASH_OPS' | 'LEDGER' | 'ADVANCE';
@@ -61,6 +73,7 @@ export default function PortfolioAndCashTabScreen() {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
   const toast = useToast();
+  const insets = useSafeAreaInsets();
 
   const subAccounts = useFinPulseMockStore((s) => s.subAccounts);
   const activeSubAccountId = useFinPulseMockStore((s) => s.activeSubAccountId);
@@ -100,6 +113,7 @@ export default function PortfolioAndCashTabScreen() {
 
   const [sectionTab, setSectionTab] =
     useState<PortfolioSectionTab>('HOLDINGS');
+  const [navPeriod, setNavPeriod] = useState<NavTimeframeKey>('1T');
   const [statementOpen, setStatementOpen] = useState(false);
   const [pendingWithdraw, setPendingWithdraw] =
     useState<WithdrawCashPayload | null>(null);
@@ -111,16 +125,59 @@ export default function PortfolioAndCashTabScreen() {
     portfolioBySubAccount[activeSub.id] ?? portfolioBySubAccount['sub-06'];
   const marginHealth = marginHealthBySubAccount[activeSub.id];
 
-  const performancePoints = useMemo<LineAreaPoint[]>(() => {
+  const performanceSeriesByPeriod = useMemo<
+    Record<NavTimeframeKey, LineAreaPoint[]>
+  >(() => {
     const base = Math.max(1_000_000, summary.totalNav - summary.dayPnl);
-    return [
-      { label: 'T2', value: Math.round(base * 0.97) },
-      { label: 'T3', value: Math.round(base * 0.985) },
-      { label: 'T4', value: Math.round(base * 0.992) },
-      { label: 'T5', value: base },
-      { label: 'Hôm nay', value: summary.totalNav },
-    ];
+    const nav = summary.totalNav;
+    return {
+      '1T': [
+        { label: 'Tuần 1', value: Math.round(base * 0.94) },
+        { label: 'Tuần 2', value: Math.round(base * 0.965) },
+        { label: 'Tuần 3', value: Math.round(base * 0.955) },
+        { label: 'Tuần 4', value: Math.round(base * 0.988) },
+        { label: 'Hôm nay', value: nav },
+      ],
+      '3T': [
+        { label: 'T10', value: Math.round(base * 0.87) },
+        { label: 'T10+', value: Math.round(base * 0.91) },
+        { label: 'T11', value: Math.round(base * 0.895) },
+        { label: 'T11+', value: Math.round(base * 0.95) },
+        { label: 'T12', value: Math.round(base * 0.985) },
+        { label: 'Hôm nay', value: nav },
+      ],
+      '6T': [
+        { label: 'T7', value: Math.round(base * 0.81) },
+        { label: 'T8', value: Math.round(base * 0.79) },
+        { label: 'T9', value: Math.round(base * 0.86) },
+        { label: 'T10', value: Math.round(base * 0.89) },
+        { label: 'T11', value: Math.round(base * 0.955) },
+        { label: 'T12', value: nav },
+      ],
+      '1N': [
+        { label: 'Q1', value: Math.round(base * 0.72) },
+        { label: 'Q2', value: Math.round(base * 0.78) },
+        { label: 'Q3', value: Math.round(base * 0.85) },
+        { label: 'T10', value: Math.round(base * 0.88) },
+        { label: 'T11', value: Math.round(base * 0.95) },
+        { label: 'Hôm nay', value: nav },
+      ],
+    };
   }, [summary.totalNav, summary.dayPnl]);
+
+  const monthlyPnl = useMemo(
+    () =>
+      MOCK_MONTHLY_PNL_BY_SUB_ACCOUNT[activeSub.id] ??
+      MOCK_MONTHLY_PNL_BY_SUB_ACCOUNT['sub-06'],
+    [activeSub.id]
+  );
+
+  const monthlyCashFlow = useMemo(
+    () =>
+      MOCK_MONTHLY_CASH_FLOW_BY_SUB_ACCOUNT[activeSub.id] ??
+      MOCK_MONTHLY_CASH_FLOW_BY_SUB_ACCOUNT['sub-06'],
+    [activeSub.id]
+  );
 
   const allocationSlices = useMemo<AllocationSlice[]>(() => {
     const topPos = positions.slice(0, 4).map((pos, idx) => ({
@@ -221,262 +278,288 @@ export default function PortfolioAndCashTabScreen() {
       </VStack>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Hero NAV + Allocation Donut + Margin Gauge */}
-        <PortfolioHeroCard
-          summary={summary}
-          hideBalance={hidePortfolioValues}
-          onTogglePrivacy={toggleHidePortfolioValues}
-          performancePoints={performancePoints}
-          showChartSlot
-        />
+        {/* Top Canvas: Unified Soft Cards + Sub-Tabs */}
+        <VStack style={styles.topCardsSection}>
+          <PortfolioHeroCard
+            summary={summary}
+            hideBalance={hidePortfolioValues}
+            onTogglePrivacy={toggleHidePortfolioValues}
+            performanceSeriesByPeriod={performanceSeriesByPeriod}
+            navPeriod={navPeriod}
+            onChangeNavPeriod={setNavPeriod}
+            showChartSlot
+          />
 
-        <AssetAllocationDonut
-          slices={allocationSlices}
-          centerLabel="Tổng tài sản"
-          centerValueText={formatVndAmount(summary.totalNav)}
-          hideValues={hidePortfolioValues}
-        />
+          <AssetAllocationDonut
+            variant="card"
+            title="Cơ cấu danh mục"
+            slices={allocationSlices}
+            centerLabel="Tổng tài sản"
+            centerValueText={formatVndAmount(summary.totalNav, {
+              compact: true,
+              withSymbol: false,
+            })}
+            hideValues={hidePortfolioValues}
+          />
 
-        {marginHealth ? (
-          <MarginHealthGauge {...marginHealth} />
-        ) : (
-          <Card
-            style={[
-              styles.noteCard,
-              {
-                backgroundColor: tokens.bgSurface,
-                borderColor: tokens.borderSubtle,
-              },
-            ]}
-          >
-            <Text style={[typeScale.caption, { color: tokens.textSecondary }]}>
-              Chọn tiểu khoản{' '}
-              <Text style={{ color: tokens.brand, fontWeight: '700' }}>
-                06 - Ký quỹ (Margin)
-              </Text>{' '}
-              ở phía trên để xem đồng hồ tỷ lệ an toàn RTT.
-            </Text>
-          </Card>
-        )}
+          <MonthlyPnlChart
+            data={monthlyPnl}
+            hideValues={hidePortfolioValues}
+          />
 
-        {/* Section Sub-Tabs (HStack + Pressable + Box) */}
-        <HStack className="gap-1.5">
-          {SECTION_TABS.map((tab) => {
-            const active = sectionTab === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => setSectionTab(tab.id)}
+          <CashFlowBarChart
+            data={monthlyCashFlow}
+            hideValues={hidePortfolioValues}
+          />
+
+          {marginHealth ? (
+            <MarginHealthGauge {...marginHealth} />
+          ) : (
+            <Box style={getSoftCardStyle(tokens)}>
+              <Text style={[typeScale.caption, { color: tokens.textSecondary }]}>
+                Chọn tiểu khoản{' '}
+                <Text style={{ color: tokens.brand, fontWeight: '700' }}>
+                  06 - Ký quỹ (Margin)
+                </Text>{' '}
+                ở phía trên để xem đồng hồ tỷ lệ an toàn RTT.
+              </Text>
+            </Box>
+          )}
+
+          {/* Section Sub-Tabs (HStack + Pressable + Box) */}
+          <HStack className="gap-1.5 pt-1">
+            {SECTION_TABS.map((tab) => {
+              const active = sectionTab === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setSectionTab(tab.id)}
+                  style={[
+                    styles.sectionTab,
+                    {
+                      backgroundColor: active ? tokens.brand : tokens.bgSurface,
+                      borderColor: active ? tokens.brand : tokens.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typeScale.micro,
+                      {
+                        color: active ? '#FFFFFF' : tokens.textSecondary,
+                        fontWeight: '700',
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </HStack>
+        </VStack>
+
+        {/* Continuous Bottom Sheet: 1 container liền mạch chỉ bo 2 góc trên đến tận cuối trang */}
+        <VStack
+          style={[
+            styles.bottomSheet,
+            {
+              backgroundColor: tokens.bgSurface,
+              paddingBottom: Math.max(insets.bottom, 16) + 56,
+            },
+          ]}
+        >
+          {sectionTab === 'HOLDINGS' ? (
+            <VStack>
+              <Text
                 style={[
-                  styles.sectionTab,
-                  {
-                    backgroundColor: active ? tokens.brand : tokens.bgSurface,
-                    borderColor: active ? tokens.brand : tokens.borderSubtle,
-                  },
+                  typeScale.subtitle,
+                  styles.sheetTitle,
+                  { color: tokens.textPrimary, fontWeight: '800' },
                 ]}
               >
-                <Text
-                  style={[
-                    typeScale.micro,
-                    {
-                      color: active ? '#FFFFFF' : tokens.textSecondary,
-                      fontWeight: '700',
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </HStack>
+                Cổ phiếu nắm giữ ({positions.length})
+              </Text>
 
-        {sectionTab === 'HOLDINGS' ? (
-          <VStack className="gap-2.5">
-            <Text
-              style={[
-                typeScale.subtitle,
-                { color: tokens.textPrimary, fontWeight: '800' },
-              ]}
-            >
-              Cổ phiếu nắm giữ ({positions.length})
-            </Text>
-
-            {positions.length === 0 ? (
-              <StateEmptyError
-                mode="empty"
-                title="Danh mục chưa có cổ phiếu"
-                description="Đặt lệnh Mua ở Tab Đặt lệnh để thêm cổ phiếu vào danh mục."
-                actionLabel="Mở Tab Đặt lệnh"
-                onAction={() => router.push('/(tabs)/trade')}
-              />
-            ) : (
-              positions.map((pos) => (
-                <SwipeableRow
-                  key={pos.symbol}
-                  leftActions={[
-                    {
-                      key: 'detail',
-                      label: 'Chi tiết',
-                      tone: 'brand',
-                      onPress: () => {
-                        selectSymbol(pos.symbol);
-                        router.push('/(tabs)/signals');
+              {positions.length === 0 ? (
+                <View style={styles.sheetPaddedSection}>
+                  <StateEmptyError
+                    mode="empty"
+                    title="Danh mục chưa có cổ phiếu"
+                    description="Đặt lệnh Mua ở Tab Đặt lệnh để thêm cổ phiếu vào danh mục."
+                    actionLabel="Mở Tab Đặt lệnh"
+                    onAction={() => router.push('/(tabs)/trade')}
+                  />
+                </View>
+              ) : (
+                positions.map((pos) => (
+                  <SwipeableRow
+                    key={pos.symbol}
+                    leftActions={[
+                      {
+                        key: 'detail',
+                        label: 'Chi tiết',
+                        tone: 'brand',
+                        onPress: () => {
+                          selectSymbol(pos.symbol);
+                          router.push('/(tabs)/signals');
+                        },
                       },
-                    },
-                  ]}
-                  rightActions={[
-                    {
-                      key: 'sell',
-                      label: 'Bán nhanh',
-                      tone: 'sell',
-                      onPress: () => {
+                    ]}
+                    rightActions={[
+                      {
+                        key: 'sell',
+                        label: 'Bán nhanh',
+                        tone: 'sell',
+                        onPress: () => {
+                          prepareOrderDraft({
+                            symbol: pos.symbol,
+                            side: 'SELL',
+                            price: pos.marketPrice,
+                          });
+                          router.push('/(tabs)/trade');
+                        },
+                      },
+                    ]}
+                  >
+                    <PositionRowCard
+                      position={pos}
+                      variant="flat"
+                      onPress={(sym) => {
                         prepareOrderDraft({
-                          symbol: pos.symbol,
+                          symbol: sym,
                           side: 'SELL',
                           price: pos.marketPrice,
                         });
                         router.push('/(tabs)/trade');
-                      },
-                    },
+                      }}
+                    />
+                  </SwipeableRow>
+                ))
+              )}
+            </VStack>
+          ) : null}
+
+          {sectionTab === 'CASH_OPS' ? (
+            <VStack style={styles.sheetPaddedSection} className="gap-3">
+              <VietQRDepositCard
+                {...MOCK_VIETQR_DEPOSIT}
+                onSaveQr={() =>
+                  showToast('Đã lưu ảnh QR', 'Mã VietQR đã sẵn sàng để chuyển tiền.')
+                }
+              />
+
+              <Button
+                onPress={() => {
+                  simulateDeposit(50_000_000, 'Nộp tiền VietQR 24/7');
+                  showToast(
+                    'Nộp tiền thành công',
+                    `+50,000,000đ đã cộng vào tiểu khoản ${activeSub.code}.`
+                  );
+                }}
+                style={{
+                  minHeight: touchTarget.minHeight + 4,
+                  backgroundColor: marketColors.up,
+                  borderRadius: radius.md,
+                }}
+              >
+                <ButtonText
+                  style={[
+                    typeScale.bodySmall,
+                    { color: '#FFFFFF', fontWeight: '800' },
                   ]}
                 >
-                  <PositionRowCard
-                    position={pos}
-                    onPress={(sym) => {
-                      prepareOrderDraft({
-                        symbol: sym,
-                        side: 'SELL',
-                        price: pos.marketPrice,
-                      });
-                      router.push('/(tabs)/trade');
-                    }}
-                  />
-                </SwipeableRow>
-              ))
-            )}
-          </VStack>
-        ) : null}
+                  Giả lập Nộp tiền +50,000,000đ
+                </ButtonText>
+              </Button>
 
-        {sectionTab === 'CASH_OPS' ? (
-          <VStack className="gap-3">
-            <VietQRDepositCard
-              {...MOCK_VIETQR_DEPOSIT}
-              onSaveQr={() =>
-                showToast('Đã lưu ảnh QR', 'Mã VietQR đã sẵn sàng để chuyển tiền.')
-              }
-            />
+              <WithdrawCashPanel
+                withdrawableCashVnd={summary.cashBalance}
+                bankAccounts={bankAccounts}
+                subAccountLabel={activeSub.label}
+                onSubmitWithdraw={(payload) => {
+                  setOtpError(null);
+                  setPendingWithdraw(payload);
+                }}
+              />
 
-            <Button
-              onPress={() => {
-                simulateDeposit(50_000_000, 'Nộp tiền VietQR 24/7');
-                showToast(
-                  'Nộp tiền thành công',
-                  `+50,000,000đ đã cộng vào tiểu khoản ${activeSub.code}.`
-                );
-              }}
-              style={{
-                minHeight: touchTarget.minHeight + 4,
-                backgroundColor: marketColors.up,
-                borderRadius: radius.md,
-              }}
-            >
-              <ButtonText
+              <LinkedBankManager
+                accounts={bankAccounts}
+                onSetDefault={(id) => {
+                  setDefaultBankAccount(id);
+                  showToast(
+                    'Cập nhật mặc định',
+                    'Đã đặt tài khoản ngân hàng rút tiền mặc định.'
+                  );
+                }}
+                onAddAccount={(payload) => {
+                  addBankAccount({
+                    bankName: payload.bankName,
+                    shortCode: payload.shortCode,
+                    accountNumberMasked: `•••• ${payload.accountNumber.slice(-4)}`,
+                    accountHolder: payload.accountHolder,
+                  });
+                  showToast(
+                    'Liên kết ngân hàng thành công',
+                    `Đã thêm ${payload.shortCode} vào danh sách ngân hàng thụ hưởng.`
+                  );
+                }}
+                onDeleteAccount={(id) => {
+                  removeBankAccount(id);
+                  showToast(
+                    'Đã gỡ ngân hàng',
+                    'Tài khoản ngân hàng đã được xóa khỏi danh sách liên kết.'
+                  );
+                }}
+              />
+            </VStack>
+          ) : null}
+
+          {sectionTab === 'LEDGER' ? (
+            <VStack style={styles.sheetPaddedSection} className="gap-2.5">
+              <Text
                 style={[
-                  typeScale.bodySmall,
-                  { color: '#FFFFFF', fontWeight: '800' },
+                  typeScale.subtitle,
+                  { color: tokens.textPrimary, fontWeight: '800' },
                 ]}
               >
-                Giả lập Nộp tiền +50,000,000đ
-              </ButtonText>
-            </Button>
+                Lịch sử giao dịch tiền ({cashTransactions.length})
+              </Text>
 
-            <WithdrawCashPanel
-              withdrawableCashVnd={summary.cashBalance}
-              bankAccounts={bankAccounts}
-              subAccountLabel={activeSub.label}
-              onSubmitWithdraw={(payload) => {
-                setOtpError(null);
-                setPendingWithdraw(payload);
-              }}
-            />
+              {cashTransactions.length === 0 ? (
+                <StateEmptyError
+                  mode="empty"
+                  title="Chưa có giao dịch tiền"
+                  description="Thực hiện nộp, rút hoặc ứng tiền để xem biến động số dư tại đây."
+                />
+              ) : (
+                cashTransactions.map((tx) => (
+                  <CashTransactionRow key={tx.id} item={tx} />
+                ))
+              )}
+            </VStack>
+          ) : null}
 
-            <LinkedBankManager
-              accounts={bankAccounts}
-              onSetDefault={(id) => {
-                setDefaultBankAccount(id);
-                showToast(
-                  'Cập nhật mặc định',
-                  'Đã đặt tài khoản ngân hàng rút tiền mặc định.'
-                );
-              }}
-              onAddAccount={(payload) => {
-                addBankAccount({
-                  bankName: payload.bankName,
-                  shortCode: payload.shortCode,
-                  accountNumberMasked: `•••• ${payload.accountNumber.slice(-4)}`,
-                  accountHolder: payload.accountHolder,
-                });
-                showToast(
-                  'Liên kết ngân hàng thành công',
-                  `Đã thêm ${payload.shortCode} vào danh sách ngân hàng thụ hưởng.`
-                );
-              }}
-              onDeleteAccount={(id) => {
-                removeBankAccount(id);
-                showToast(
-                  'Đã gỡ ngân hàng',
-                  'Tài khoản ngân hàng đã được xóa khỏi danh sách liên kết.'
-                );
-              }}
-            />
-          </VStack>
-        ) : null}
-
-        {sectionTab === 'LEDGER' ? (
-          <VStack className="gap-2.5">
-            <Text
-              style={[
-                typeScale.subtitle,
-                { color: tokens.textPrimary, fontWeight: '800' },
-              ]}
-            >
-              Lịch sử giao dịch tiền ({cashTransactions.length})
-            </Text>
-
-            {cashTransactions.length === 0 ? (
-              <StateEmptyError
-                mode="empty"
-                title="Chưa có giao dịch tiền"
-                description="Thực hiện nộp, rút hoặc ứng tiền để xem biến động số dư tại đây."
+          {sectionTab === 'ADVANCE' ? (
+            <VStack style={styles.sheetPaddedSection} className="gap-3">
+              <CashAdvancePanel
+                eligibleAmount={cashAdvanceEligible}
+                advanceDays={MOCK_CASH_ADVANCE_PREVIEW.advanceDays}
+                feeRatePercent={MOCK_CASH_ADVANCE_PREVIEW.feeRatePercent}
+                onConfirmAdvance={(preview) => {
+                  advanceCash(preview);
+                  showToast(
+                    'Ứng trước tiền bán thành công',
+                    `+${preview.netReceived.toLocaleString('en-US')}đ đã cộng vào sức mua.`
+                  );
+                }}
               />
-            ) : (
-              cashTransactions.map((tx) => (
-                <CashTransactionRow key={tx.id} item={tx} />
-              ))
-            )}
-          </VStack>
-        ) : null}
 
-        {sectionTab === 'ADVANCE' ? (
-          <VStack className="gap-3">
-            <CashAdvancePanel
-              eligibleAmount={cashAdvanceEligible}
-              advanceDays={MOCK_CASH_ADVANCE_PREVIEW.advanceDays}
-              feeRatePercent={MOCK_CASH_ADVANCE_PREVIEW.feeRatePercent}
-              onConfirmAdvance={(preview) => {
-                advanceCash(preview);
-                showToast(
-                  'Ứng trước tiền bán thành công',
-                  `+${preview.netReceived.toLocaleString('en-US')}đ đã cộng vào sức mua.`
-                );
-              }}
-            />
-
-            <SettlementTimeline milestones={settlementTimeline} />
-          </VStack>
-        ) : null}
+              <SettlementTimeline milestones={settlementTimeline} />
+            </VStack>
+          ) : null}
+        </VStack>
       </ScrollView>
 
       <SmartOtpModal
@@ -540,14 +623,31 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   scrollContent: {
-    padding: spacing.lg,
-    gap: spacing.md + 2,
-    paddingBottom: spacing.xxxl,
+    flexGrow: 1,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
-  noteCard: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: spacing.md,
+  topCardsSection: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    gap: spacing.md,
+  },
+  bottomSheet: {
+    flexGrow: 1,
+    marginHorizontal: 0,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: spacing.xl,
+    overflow: 'hidden',
+  },
+  sheetTitle: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs,
+  },
+  sheetPaddedSection: {
+    paddingHorizontal: spacing.lg,
   },
   sectionTab: {
     flex: 1,
