@@ -1,8 +1,9 @@
 # Hướng Dẫn Tích Hợp Bộ UI Kit Di Động (`src/components/`)
 
-Thư mục `src/components/` được đóng gói **độc lập 100% (Portable UI Kit)**:
+Thư mục `src/components/` được đóng gói **độc lập 100% (Portable UI Kit)** (gồm **82** component nghiệp vụ, **31** nhóm primitive `gluestack-ui` trong `ui/`, cùng hệ thống `theme/`, `utils/` và `types/` — xem chi tiết hành vi từng thành phần tại [`COMPONENTS_CATALOG.md`](./COMPONENTS_CATALOG.md)):
 - Toàn bộ import nội bộ dùng đường dẫn tương đối (`../ui/...`, `../theme/...`, `../utils/...`), không phụ thuộc alias `@/`.
 - Không import bất kỳ store, API service, dữ liệu mock, router (`expo-router`, `@react-navigation/*`) hay file nào nằm ngoài `src/components/`.
+- Cổng export gốc [`index.ts`](./index.ts) đã re-export đầy đủ **295** symbol gồm toàn bộ Phần 1 + Phần 2 + nhóm giao dịch/tiền/loading bổ sung (`OrderRowCard`, `WithdrawCashPanel`, `CashTransactionRow`, `LoadingOverlay`, `WidgetErrorBoundary`, `OrderBookSkeleton`), `GluestackUIProvider`, `Skeleton`, `SkeletonText`, `Spinner`, `uiModels.ts`, `marketColors.ts`, `tokens.ts`, `typography.ts`, `format.ts` và `vnMarketRules.ts`.
 - Các thư viện native nặng hoặc cần Development Build đều được nạp động qua `try { require(...) } catch {}` trong hàm lazy loader kèm UI fallback bằng React Native / SVG thuần, giúp Metro Bundler build mượt kể cả khi repo mới chỉ cài bộ gói cơ bản.
 
 ---
@@ -271,25 +272,43 @@ Dự án gốc dùng NativeWind v5 + Tailwind CSS v4 (cấu hình trực tiếp 
 
 ---
 
-## 4. Bọc Root Layout (`app/_layout.tsx` hoặc `App.tsx`)
+## 4. Bọc Root Layout & Tích hợp TabBar (`app/_layout.tsx` / `app/(tabs)/_layout.tsx`)
 
-Đảm bảo file entry gốc import `global.css` một lần duy nhất và bọc toàn bộ ứng dụng bằng `GestureHandlerRootView`, `SafeAreaProvider` và `GluestackUIProvider`:
+### 4.1. Root Layout (`app/_layout.tsx` hoặc `App.tsx`)
+
+Đảm bảo file entry gốc import `global.css` một lần duy nhất và bọc toàn bộ ứng dụng bằng `GestureHandlerRootView`, `SafeAreaProvider` và `GluestackUIProvider` (có thể đặt thêm `BiometricLockScreen` và `PrivacyBlurOverlay` ở đây):
 
 ```tsx
-import React from 'react';
+import React, { useState } from 'react';
 import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { GluestackUIProvider } from '../components'; // hoặc './src/components'
+import {
+  BiometricLockScreen,
+  GluestackUIProvider,
+  PrivacyBlurOverlay,
+} from '../components'; // hoặc './src/components'
 import '../global.css';
 
 export default function RootLayout() {
+  const [locked, setLocked] = useState(false);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <GluestackUIProvider mode="dark">
           <Stack screenOptions={{ headerShown: false }} />
+          <BiometricLockScreen
+            visible={locked}
+            onUnlockBiometric={() => setLocked(false)}
+            onSubmitPin={(pin) => {
+              const ok = pin.length === 6;
+              if (ok) setLocked(false);
+              return ok;
+            }}
+          />
+          <PrivacyBlurOverlay enabled />
         </GluestackUIProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -297,16 +316,79 @@ export default function RootLayout() {
 }
 ```
 
-Ví dụ import thành phần ở màn hình bất kỳ:
+### 4.2. Gắn `BottomTabBar` vào Expo Router SDK 58 (`app/(tabs)/_layout.tsx`)
+
+> **Lưu ý quan trọng:** Trên **Expo Router SDK 58**, callback `tabBar` của `<Tabs />` truyền `{ state, navigateToTab }` (không truyền `navigation.navigate`). Hãy gọi `navigateToTab(targetRoute.key)`:
+
+```tsx
+import { Tabs } from 'expo-router';
+import React from 'react';
+import { BottomTabBar, type BottomTabConfig, type TradingTabKey } from '../../components';
+
+const ROUTE_TO_TAB: Record<string, TradingTabKey> = {
+  index: 'home',
+  signals: 'market',
+  trade: 'trade',
+  portfolio: 'assets',
+  account: 'orders',
+};
+
+const TAB_TO_ROUTE: Record<TradingTabKey, string> = {
+  home: 'index',
+  market: 'signals',
+  trade: 'trade',
+  assets: 'portfolio',
+  orders: 'account',
+};
+
+const TABS: BottomTabConfig[] = [
+  { key: 'home', label: 'Thị trường' },
+  { key: 'market', label: 'Phân tích' },
+  { key: 'trade', label: 'Đặt lệnh' },
+  { key: 'assets', label: 'Tài sản' },
+  { key: 'orders', label: 'Tài khoản' },
+];
+
+export default function TabsLayout() {
+  return (
+    <Tabs
+      screenOptions={{ headerShown: false }}
+      tabBar={({ state, navigateToTab }) => {
+        const activeRoute = state.routes[state.index]?.name ?? 'index';
+        return (
+          <BottomTabBar
+            activeTab={ROUTE_TO_TAB[activeRoute] ?? 'home'}
+            tabs={TABS}
+            onSelectTab={(tabKey) => {
+              const target = state.routes.find((r) => r.name === TAB_TO_ROUTE[tabKey]);
+              if (target) navigateToTab(target.key);
+            }}
+          />
+        );
+      }}
+    />
+  );
+}
+```
+
+Ví dụ import các thành phần mới & cốt lõi ở màn hình bất kỳ:
 
 ```tsx
 import {
   CandlestickChart,
+  CashTransactionRow,
+  LoadingOverlay,
   OrderBookWidget,
+  OrderRowCard,
   OrderTicketPanel,
   PriceText,
+  Skeleton,
+  Spinner,
   VirtualizedPriceList,
   WatchlistRow,
-  calculatePriceStep,
+  WidgetErrorBoundary,
+  WithdrawCashPanel,
+  estimateOrderCosts,
+  stepPriceByTick,
 } from '../components';
 ```
