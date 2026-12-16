@@ -144,6 +144,7 @@ function buildOfflineChartHtml(
     var currentPanEnabled = true;
     var currentDrawingTool = 'NONE';
     var currentDrawingsLocked = false;
+    var isEditDragging = false;
     var currentHasDecimals = false;
     var currentWatermark = '';
 
@@ -197,7 +198,7 @@ function buildOfflineChartHtml(
     }
 
     function stripTrailingZeros(fixedStr) {
-      return String(fixedStr).replace(/\.?0+$/, '');
+      return String(fixedStr).replace(/\\.?0+$/, '');
     }
 
     function formatCompactAxisValue(val, isVolume) {
@@ -861,8 +862,46 @@ function buildOfflineChartHtml(
       }
     }
 
+    function toBarSortKey(t) {
+      if (typeof t === 'number') return t;
+      var ms = Date.parse(String(t));
+      return isFinite(ms) ? Math.floor(ms / 1000) : 0;
+    }
+
+    function normalizeIncomingBars(bars) {
+      if (!Array.isArray(bars)) return [];
+      var byTime = new Map();
+      for (var i = 0; i < bars.length; i++) {
+        var b = bars[i];
+        if (
+          !b ||
+          !isFinite(b.open) ||
+          !isFinite(b.high) ||
+          !isFinite(b.low) ||
+          !isFinite(b.close)
+        ) {
+          continue;
+        }
+        var t = normalizeTime(b.time);
+        if (t == null) continue;
+        byTime.set(t, {
+          time: t,
+          open: Number(b.open),
+          high: Number(b.high),
+          low: Number(b.low),
+          close: Number(b.close),
+          volume: isFinite(b.volume) ? Number(b.volume) : 0,
+        });
+      }
+      var list = Array.from(byTime.values());
+      list.sort(function (a, b) {
+        return toBarSortKey(a.time) - toBarSortKey(b.time);
+      });
+      return list;
+    }
+
     function renderAllData(bars, mode, refPrice, separateVolume, indicators, markers, fitContent) {
-      currentBars = Array.isArray(bars) ? bars : [];
+      currentBars = normalizeIncomingBars(bars);
       currentHasDecimals = currentBars.some(function (b) {
         return (
           Math.abs(b.close - Math.round(b.close)) > 0.001 ||
@@ -934,13 +973,21 @@ function buildOfflineChartHtml(
       applyMarkers(currentMarkers);
 
       if (fitContent !== false && currentBars.length > 0) {
-        chart.timeScale().fitContent();
+        if (currentBars.length > 55) {
+          chart.timeScale().setVisibleLogicalRange({
+            from: Math.max(0, currentBars.length - 55),
+            to: currentBars.length + 3,
+          });
+        } else {
+          chart.timeScale().fitContent();
+        }
       }
     }
 
     function applyGridAndPan() {
       var allowChartDrag =
         currentPanEnabled &&
+        !isEditDragging &&
         (currentDrawingsLocked ||
           currentDrawingTool === 'NONE' ||
           currentDrawingTool === 'HORIZONTAL_LINE');
@@ -1052,6 +1099,7 @@ function buildOfflineChartHtml(
 
     function dispatch(cmd) {
       if (!cmd || !cmd.type) return;
+      try {
       if (cmd.type === 'SET_DATA') {
         renderAllData(
           cmd.payload.bars,
@@ -1100,19 +1148,28 @@ function buildOfflineChartHtml(
         }
       } else if (cmd.type === 'UPDATE_TICK') {
         var b = cmd.payload.bar;
-        if (!mainSeries || cmd.payload.mode !== currentMode) {
-          renderAllData(
-            currentBars,
-            cmd.payload.mode,
-            currentRefPrice,
-            currentSeparateVolume,
-            cmd.payload.indicators,
-            cmd.payload.markers,
-            false
-          );
+        if (!b || !isFinite(b.open) || !isFinite(b.high) || !isFinite(b.low) || !isFinite(b.close)) {
           return;
         }
-        if (currentBars.length > 0 && currentBars[currentBars.length - 1].time === b.time) {
+        if (!mainSeries || cmd.payload.mode !== currentMode || currentBars.length === 0) {
+          if (currentBars.length > 0) {
+            renderAllData(
+              currentBars,
+              cmd.payload.mode,
+              currentRefPrice,
+              currentSeparateVolume,
+              cmd.payload.indicators,
+              cmd.payload.markers,
+              false
+            );
+          }
+          return;
+        }
+        var lastBar = currentBars[currentBars.length - 1];
+        if (toBarSortKey(b.time) < toBarSortKey(lastBar.time)) {
+          return;
+        }
+        if (lastBar.time === b.time) {
           currentBars[currentBars.length - 1] = b;
         } else {
           currentBars.push(b);
@@ -1299,6 +1356,15 @@ function buildOfflineChartHtml(
       } else if (cmd.type === 'FIT_CONTENT') {
         chart.timeScale().fitContent();
       }
+      } catch (dispatchErr) {
+        postOut({
+          type: 'ERROR',
+          message:
+            dispatchErr && dispatchErr.message
+              ? String(dispatchErr.message)
+              : 'Chart dispatch failed',
+        });
+      }
     }
 
     if (window.__FINPULSE_DRAWINGS__ && window.__FINPULSE_DRAWINGS__.createController) {
@@ -1307,6 +1373,11 @@ function buildOfflineChartHtml(
         getTheme: function () { return theme; },
         getBars: function () { return currentBars; },
         normalizeTime: normalizeTime,
+        formatPrice: function (v) { return formatCompactAxisValue(v, false); },
+        setPanLockedForEdit: function (lockedForEdit) {
+          isEditDragging = Boolean(lockedForEdit);
+          applyGridAndPan();
+        },
         postOut: postOut,
       });
     }
@@ -1342,9 +1413,12 @@ function buildOfflineChartHtml(
       };
     }
 
+    var lastTouchAt = 0;
+
     el.addEventListener(
       'touchstart',
       function (ev) {
+        lastTouchAt = Date.now();
         if (!drawingCtrl || !ev.touches || ev.touches.length !== 1) return;
         var pt = getLocalPoint(ev.touches[0].clientX, ev.touches[0].clientY);
         drawingCtrl.handlePointerDown(pt.x, pt.y);
@@ -1354,6 +1428,7 @@ function buildOfflineChartHtml(
     el.addEventListener(
       'touchmove',
       function (ev) {
+        lastTouchAt = Date.now();
         if (!drawingCtrl || !ev.touches || ev.touches.length !== 1) return;
         var pt = getLocalPoint(ev.touches[0].clientX, ev.touches[0].clientY);
         drawingCtrl.handlePointerMove(pt.x, pt.y);
@@ -1363,6 +1438,7 @@ function buildOfflineChartHtml(
     el.addEventListener(
       'touchend',
       function (ev) {
+        lastTouchAt = Date.now();
         if (!drawingCtrl || !ev.changedTouches || !ev.changedTouches[0]) return;
         var pt = getLocalPoint(
           ev.changedTouches[0].clientX,
@@ -1373,16 +1449,19 @@ function buildOfflineChartHtml(
       { passive: true }
     );
     el.addEventListener('mousedown', function (ev) {
+      if (Date.now() - lastTouchAt < 600) return;
       if (!drawingCtrl || ev.button !== 0) return;
       var pt = getLocalPoint(ev.clientX, ev.clientY);
       drawingCtrl.handlePointerDown(pt.x, pt.y);
     });
     el.addEventListener('mousemove', function (ev) {
+      if (Date.now() - lastTouchAt < 600) return;
       if (!drawingCtrl) return;
       var pt = getLocalPoint(ev.clientX, ev.clientY);
       drawingCtrl.handlePointerMove(pt.x, pt.y);
     });
     window.addEventListener('mouseup', function (ev) {
+      if (Date.now() - lastTouchAt < 600) return;
       if (!drawingCtrl) return;
       var pt = getLocalPoint(ev.clientX, ev.clientY);
       drawingCtrl.handlePointerUp(pt.x, pt.y);

@@ -10,8 +10,17 @@ export type ChartRenderMode = 'candle' | 'line';
 export type ChartDrawingTool =
   | 'NONE'
   | 'HORIZONTAL_LINE'
+  | 'VERTICAL_LINE'
   | 'TRENDLINE'
+  | 'RAY'
   | 'RECTANGLE'
+  | 'ELLIPSE'
+  | 'PARALLEL_CHANNEL'
+  | 'FIB_RETRACEMENT'
+  | 'LONG_POSITION'
+  | 'SHORT_POSITION'
+  | 'TEXT_NOTE'
+  | 'BRUSH'
   | 'PRICE_RANGE'
   | 'RULER';
 
@@ -40,6 +49,7 @@ export interface ChartDrawingItem {
   tool: Exclude<ChartDrawingTool, 'NONE'>;
   points: ChartDrawingAnchor[];
   color?: string;
+  text?: string;
 }
 
 export interface ChartThemePalette {
