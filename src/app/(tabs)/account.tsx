@@ -1,11 +1,11 @@
 import {
-  Bell,
   BellRing,
   CheckCircle2,
+  ChevronRight,
   EyeOff,
   FileCheck2,
   Fingerprint,
-  Headphones,
+  LogOut,
   Megaphone,
   Moon,
   RefreshCw,
@@ -24,7 +24,10 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import {
   AnnouncementPopupModal,
@@ -53,6 +56,7 @@ import {
   radius,
   requestOptionalPushPermissionSafe,
   spacing,
+  tabularNumsStyle,
   touchTarget,
   type LivenessStep,
   type PushNotificationPayload,
@@ -137,12 +141,19 @@ export default function AccountAndMoreTabScreen() {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
   const toast = useToast();
+  const insets = useSafeAreaInsets();
+
+  const canvasBg = tokens.mode === 'light' ? tokens.bgElevated : tokens.bgPrimary;
+  const bottomScrollPadding = Math.max(insets.bottom, 16) + 56;
 
   const themeMode = useThemeStore((s) => s.mode);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
   const subAccounts = useFinPulseMockStore((s) => s.subAccounts);
   const activeSubAccountId = useFinPulseMockStore((s) => s.activeSubAccountId);
+  const portfolioBySubAccount = useFinPulseMockStore(
+    (s) => s.portfolioBySubAccount
+  );
   const privacyShieldEnabled = useFinPulseMockStore(
     (s) => s.privacyShieldEnabled
   );
@@ -287,6 +298,88 @@ export default function AccountAndMoreTabScreen() {
     setPushBannerVisible(true);
   };
 
+  const activeSub =
+    subAccounts.find((a) => a.id === activeSubAccountId) ?? subAccounts[0];
+  const accountSummary = portfolioBySubAccount[activeSub.id];
+
+  const renderGroupHeader = (label: string) => (
+    <Text style={[styles.groupHeader, { color: tokens.textMuted }]}>
+      {label}
+    </Text>
+  );
+
+  const renderSettingsRow = ({
+    icon,
+    iconBg,
+    title,
+    subtitle,
+    right,
+    onPress,
+    showDivider = true,
+  }: {
+    icon: React.ReactNode;
+    iconBg: string;
+    title: string;
+    subtitle?: string;
+    right?: React.ReactNode;
+    onPress?: () => void;
+    showDivider?: boolean;
+  }) => {
+    const content = (
+      <HStack style={styles.settingsRow}>
+        <View style={[styles.rowIconWrap, { backgroundColor: iconBg }]}>
+          {icon}
+        </View>
+        <VStack className="flex-1 gap-0.5">
+          <Text
+            style={[
+              typeScale.bodySmall,
+              { color: tokens.textPrimary, fontWeight: '600' },
+            ]}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              style={[typeScale.micro, { color: tokens.textMuted }]}
+              numberOfLines={1}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </VStack>
+        {right ?? <ChevronRight size={18} color={tokens.textMuted} />}
+      </HStack>
+    );
+
+    return (
+      <>
+        {onPress ? (
+          <Pressable
+            onPress={onPress}
+            style={({ pressed }) => ({
+              backgroundColor: pressed ? tokens.bgElevated : 'transparent',
+            })}
+            accessibilityRole="button"
+          >
+            {content}
+          </Pressable>
+        ) : (
+          content
+        )}
+        {showDivider ? (
+          <View
+            style={[
+              styles.rowHairlineIndented,
+              { backgroundColor: tokens.borderSubtle },
+            ]}
+          />
+        ) : null}
+      </>
+    );
+  };
+
   const renderHeaderModal = (title: string, onClose: () => void) => (
     <View
       style={[
@@ -324,7 +417,7 @@ export default function AccountAndMoreTabScreen() {
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.screen, { backgroundColor: tokens.bgPrimary }]}
+      style={[styles.screen, { backgroundColor: canvasBg }]}
     >
       <View
         style={[
@@ -364,31 +457,103 @@ export default function AccountAndMoreTabScreen() {
         </HStack>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Tiểu khoản giao dịch mặc định */}
-        <Card
-          style={[
-            styles.card,
-            {
-              backgroundColor: tokens.bgSurface,
-              borderColor: tokens.borderSubtle,
-            },
-          ]}
-        >
-          <VStack className="gap-2.5">
-            <HStack className="items-center justify-between gap-2">
-              <Text
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomScrollPadding },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Nhóm 1: Hồ sơ & Tài khoản giao dịch (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Tài khoản & Giao dịch')}
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            {/* Profile Header phẳng */}
+            <HStack style={styles.profileRow}>
+              <View
                 style={[
-                  typeScale.subtitle,
-                  { color: tokens.textPrimary, fontWeight: '800' },
+                  styles.profileAvatar,
+                  {
+                    backgroundColor: tokens.brandSoft,
+                    borderColor: tokens.brand,
+                  },
                 ]}
               >
-                Tiểu khoản giao dịch
-              </Text>
-              <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
-                Đồng bộ toàn app
-              </Text>
+                <Text
+                  style={[
+                    typeScale.subtitle,
+                    { color: tokens.brand, fontWeight: '800' },
+                  ]}
+                >
+                  MQ
+                </Text>
+              </View>
+
+              <VStack className="flex-1 gap-0.5">
+                <HStack className="items-center gap-2 flex-wrap">
+                  <Text
+                    style={[
+                      typeScale.subtitle,
+                      { color: tokens.textPrimary, fontWeight: '800' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {accountSummary?.accountName ?? 'Nguyễn Minh Quân'}
+                  </Text>
+                  <Badge
+                    style={{
+                      backgroundColor: ekyc.contractSigned
+                        ? marketColors.upBg
+                        : tokens.brandSoft,
+                      borderRadius: radius.full,
+                      paddingHorizontal: 8,
+                      paddingVertical: 1,
+                    }}
+                  >
+                    <BadgeText
+                      style={[
+                        typeScale.micro,
+                        {
+                          color: ekyc.contractSigned
+                            ? marketColors.up
+                            : tokens.brand,
+                          fontWeight: '700',
+                          textTransform: 'none',
+                        },
+                      ]}
+                    >
+                      {ekyc.contractSigned ? 'Đã định danh' : 'FinPulse Pro'}
+                    </BadgeText>
+                  </Badge>
+                </HStack>
+
+                <Text
+                  style={[
+                    typeScale.caption,
+                    tabularNumsStyle,
+                    { color: tokens.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {`Số TK 058C884201 · Tiểu khoản ${activeSub.code}`}
+                </Text>
+              </VStack>
             </HStack>
+
+            <View
+              style={[
+                styles.rowHairlineFull,
+                { backgroundColor: tokens.borderSubtle },
+              ]}
+            />
 
             <SubAccountSwitcher
               accounts={subAccounts}
@@ -403,425 +568,227 @@ export default function AccountAndMoreTabScreen() {
                   );
                 }
               }}
-              variant="row"
+              variant="flat"
               trailIcon="chevron-right"
             />
-          </VStack>
-        </Card>
 
-        {/* Broker Contact & InAppSupportChat */}
-        <VStack className="gap-2.5">
-          <Text
-            style={[
-              typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
-            ]}
-          >
-            Tư vấn & Chăm sóc khách hàng
-          </Text>
-
-          <BrokerContactCard
-            broker={MOCK_BROKER_CONTACT}
-            onCallPress={(phone) =>
-              showToast(
-                'Đang kết nối cuộc gọi',
-                `Gọi chuyên viên ${MOCK_BROKER_CONTACT.name} (${phone}).`
-              )
-            }
-            onMessagePress={() => setChatOpen(true)}
-          />
-
-          <Button
-            variant="outline"
-            onPress={() => setChatOpen(true)}
-            style={{
-              minHeight: touchTarget.minHeight,
-              borderColor: tokens.brand,
-              backgroundColor: tokens.brandSoft,
-              borderRadius: radius.md,
-            }}
-          >
-            <Headphones size={16} color={tokens.brand} />
-            <ButtonText
+            <View
               style={[
-                typeScale.bodySmall,
-                { color: tokens.brand, fontWeight: '700' },
+                styles.rowHairlineIndented,
+                { backgroundColor: tokens.borderSubtle },
               ]}
-            >
-              Mở khung chat CSKH (InAppSupportChat)
-            </ButtonText>
-          </Button>
-        </VStack>
+            />
 
-        {/* eKYC & Digital Margin Contract Stepper */}
-        <Card
-          style={[
-            styles.card,
-            {
-              backgroundColor: tokens.bgSurface,
-              borderColor: tokens.borderSubtle,
-            },
-          ]}
-        >
-          <VStack className="gap-2.5">
-            <HStack className="items-center justify-between gap-2">
-              <HStack className="items-center gap-2 flex-1">
-                <FileCheck2 size={20} color={tokens.brand} />
-                <Text
-                  style={[
-                    typeScale.subtitle,
-                    { color: tokens.textPrimary, fontWeight: '800' },
-                  ]}
-                  numberOfLines={1}
-                >
-                  Định danh eKYC & Hợp đồng số
-                </Text>
-              </HStack>
+            {renderSettingsRow({
+              icon: <FileCheck2 size={18} color={tokens.brand} />,
+              iconBg: tokens.brandSoft,
+              title: 'Định danh eKYC & Hợp đồng số',
+              subtitle: ekyc.contractSigned
+                ? 'Chạm để thực hiện lại quy trình 5 bước'
+                : 'CCCD → Khuôn mặt → NFC → PDF → Ký tay',
+              onPress: handleOpenEkyc,
+              showDivider: false,
+              right: (
+                <HStack className="items-center gap-2">
+                  <Badge
+                    style={{
+                      backgroundColor: ekyc.contractSigned
+                        ? marketColors.upBg
+                        : tokens.brandSoft,
+                      borderRadius: radius.full,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <BadgeText
+                      style={[
+                        typeScale.micro,
+                        {
+                          color: ekyc.contractSigned
+                            ? marketColors.up
+                            : tokens.brand,
+                          fontWeight: '700',
+                          textTransform: 'none',
+                        },
+                      ]}
+                    >
+                      {ekyc.contractSigned
+                        ? 'Hoàn tất'
+                        : `Bước ${ekyc.step + 1}/5`}
+                    </BadgeText>
+                  </Badge>
+                  <ChevronRight size={18} color={tokens.textMuted} />
+                </HStack>
+              ),
+            })}
+          </View>
+        </View>
 
-              <Badge
-                style={{
-                  backgroundColor: ekyc.contractSigned
-                    ? marketColors.upBg
-                    : tokens.brandSoft,
-                  borderRadius: radius.full,
-                  paddingHorizontal: 8,
-                  paddingVertical: 2,
-                }}
-              >
-                <BadgeText
-                  style={[
-                    typeScale.micro,
-                    {
-                      color: ekyc.contractSigned
-                        ? marketColors.up
-                        : tokens.brand,
-                      fontWeight: '700',
-                    },
-                  ]}
-                >
-                  {ekyc.contractSigned ? 'Đã hoàn tất' : `Bước ${ekyc.step + 1}/5`}
-                </BadgeText>
-              </Badge>
-            </HStack>
-
-            <Text style={[typeScale.caption, { color: tokens.textSecondary }]}>
-              Trải nghiệm đầy đủ 5 bước: Quét CCCD → Nhận diện khuôn mặt → Đọc
-              NFC → Đọc hợp đồng PDF → Ký tay xác nhận.
-            </Text>
-
-            <Button
-              onPress={handleOpenEkyc}
-              style={{
-                minHeight: touchTarget.minHeight + 2,
-                backgroundColor: tokens.brand,
-                borderRadius: radius.md,
-              }}
-            >
-              <ButtonText
-                style={[
-                  typeScale.bodySmall,
-                  { color: '#FFFFFF', fontWeight: '800' },
-                ]}
-              >
-                {ekyc.contractSigned
-                  ? 'Làm lại luồng eKYC & Ký hợp đồng'
-                  : 'Xác thực eKYC & Ký hợp đồng Margin'}
-              </ButtonText>
-            </Button>
-          </VStack>
-        </Card>
-
-        {/* Security, Privacy Blur, Biometric Lock & System Modals */}
-        <VStack className="gap-2.5">
-          <Text
+        {/* Nhóm 2: Tư vấn & Hỗ trợ (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Tư vấn & Chăm sóc khách hàng')}
+          <View
             style={[
-              typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
-            ]}
-          >
-            Bảo mật & Trạng thái hệ thống
-          </Text>
-
-          <Card
-            style={[
-              styles.card,
+              styles.groupCard,
               {
                 backgroundColor: tokens.bgSurface,
                 borderColor: tokens.borderSubtle,
               },
             ]}
           >
-            <VStack className="gap-3">
-              <HStack className="items-center justify-between gap-3">
-                <HStack className="items-center gap-2.5 flex-1">
-                  <Shield size={18} color={tokens.brand} />
-                  <VStack className="flex-1">
-                    <Text
-                      style={[
-                        typeScale.bodySmall,
-                        { color: tokens.textPrimary, fontWeight: '700' },
-                      ]}
-                    >
-                      Che màn hình khi ẩn app (PrivacyBlurOverlay)
-                    </Text>
-                    <Text
-                      style={[typeScale.micro, { color: tokens.textMuted }]}
-                    >
-                      Tự động làm mờ khi ứng dụng vào nền
-                    </Text>
-                  </VStack>
-                </HStack>
+            <BrokerContactCard
+              broker={MOCK_BROKER_CONTACT}
+              variant="flat"
+              onCallPress={(phone) =>
+                showToast(
+                  'Đang kết nối cuộc gọi',
+                  `Gọi chuyên viên ${MOCK_BROKER_CONTACT.name} (${phone}).`
+                )
+              }
+              onMessagePress={() => setChatOpen(true)}
+            />
+          </View>
+        </View>
+
+        {/* Nhóm 3: Bảo mật & Hiển thị (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Bảo mật & Hiển thị')}
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            {renderSettingsRow({
+              icon: <Shield size={18} color={tokens.brand} />,
+              iconBg: tokens.brandSoft,
+              title: 'Che màn hình khi ẩn app',
+              subtitle: 'Tự động làm mờ số dư khi ứng dụng vào nền',
+              right: (
                 <Switch
                   value={privacyShieldEnabled}
                   onValueChange={setPrivacyShieldEnabled}
                 />
-              </HStack>
+              ),
+            })}
 
-              <HStack className="gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setBlurPreviewOpen(true)}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    borderColor: tokens.borderSubtle,
-                    backgroundColor: tokens.bgElevated,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <EyeOff size={15} color={tokens.textPrimary} />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.textPrimary, fontWeight: '700' },
-                    ]}
-                  >
-                    Thử làm mờ
-                  </ButtonText>
-                </Button>
+            {renderSettingsRow({
+              icon: <EyeOff size={18} color={tokens.textSecondary} />,
+              iconBg: tokens.bgElevated,
+              title: 'Xem thử màn che bảo mật',
+              subtitle: 'Kiểm tra nhanh hiệu ứng PrivacyBlurOverlay',
+              onPress: () => setBlurPreviewOpen(true),
+            })}
 
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setBiometricLocked(true)}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    borderColor: tokens.brand,
-                    backgroundColor: tokens.brandSoft,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <Fingerprint size={15} color={tokens.brand} />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.brand, fontWeight: '700' },
-                    ]}
-                  >
-                    Khóa Biometric / PIN
-                  </ButtonText>
-                </Button>
-              </HStack>
+            {renderSettingsRow({
+              icon: <Fingerprint size={18} color={tokens.brand} />,
+              iconBg: tokens.brandSoft,
+              title: 'Khóa Biometric / Mã PIN',
+              subtitle: 'Mở màn hình khóa sinh trắc học 6 số',
+              onPress: () => setBiometricLocked(true),
+              showDivider: false,
+            })}
+          </View>
+        </View>
 
-              <HStack className="gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setAnnouncementOpen(true)}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    borderColor: tokens.borderSubtle,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <Megaphone size={14} color={tokens.brand} />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.textPrimary, fontWeight: '700' },
-                    ]}
-                  >
-                    Thông báo
-                  </ButtonText>
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setMaintenanceOpen(true)}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    borderColor: tokens.borderSubtle,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <Wrench size={14} color={tokens.warning} />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.textPrimary, fontWeight: '700' },
-                    ]}
-                  >
-                    Bảo trì
-                  </ButtonText>
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setForceUpdateOpen(true)}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    borderColor: tokens.borderSubtle,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <RefreshCw size={14} color={marketColors.up} />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.textPrimary, fontWeight: '700' },
-                    ]}
-                  >
-                    Cập nhật
-                  </ButtonText>
-                </Button>
-              </HStack>
-            </VStack>
-          </Card>
-
-          {/* Push Notification Playground */}
-          <Card
+        {/* Nhóm 4: Thông báo đẩy Push (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Thông báo đẩy (Push)')}
+          <View
             style={[
-              styles.card,
+              styles.groupCard,
               {
                 backgroundColor: tokens.bgSurface,
                 borderColor: tokens.borderSubtle,
               },
             ]}
           >
-            <VStack className="gap-3">
-              <HStack className="items-center justify-between gap-2">
-                <HStack className="items-center gap-2 flex-1">
-                  <Bell size={18} color={tokens.brand} />
-                  <VStack className="flex-1">
-                    <Text
+            {renderSettingsRow({
+              icon: <BellRing size={18} color={tokens.brand} />,
+              iconBg: tokens.brandSoft,
+              title: 'Xin quyền Push Notification',
+              subtitle: 'Mở sheet giải thích lợi ích & xin quyền OS',
+              onPress: () => setPushPermissionOpen(true),
+              right: (
+                <HStack className="items-center gap-2">
+                  <Badge
+                    style={{
+                      backgroundColor:
+                        pushPermissionStatus === 'GRANTED'
+                          ? marketColors.upBg
+                          : pushPermissionStatus === 'DENIED'
+                            ? marketColors.downBg
+                            : tokens.bgElevated,
+                      borderRadius: radius.full,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <BadgeText
                       style={[
-                        typeScale.bodySmall,
-                        { color: tokens.textPrimary, fontWeight: '800' },
+                        typeScale.micro,
+                        {
+                          color:
+                            pushPermissionStatus === 'GRANTED'
+                              ? marketColors.up
+                              : pushPermissionStatus === 'DENIED'
+                                ? marketColors.down
+                                : tokens.textSecondary,
+                          fontWeight: '700',
+                          textTransform: 'none',
+                        },
                       ]}
                     >
-                      Thử nghiệm Push Notification
-                    </Text>
-                    <Text
-                      style={[typeScale.micro, { color: tokens.textMuted }]}
-                    >
-                      Test Banner nổi, Sheet xin quyền & Cài đặt kênh
-                    </Text>
-                  </VStack>
-                </HStack>
-
-                <Pressable
-                  onPress={() =>
-                    setPushPermissionStatus((prev) =>
-                      prev === 'DENIED' ? 'UNDETERMINED' : 'DENIED'
-                    )
-                  }
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                    borderRadius: radius.full,
-                    backgroundColor:
-                      pushPermissionStatus === 'GRANTED'
-                        ? marketColors.upBg
+                      {pushPermissionStatus === 'GRANTED'
+                        ? 'Đã cấp'
                         : pushPermissionStatus === 'DENIED'
-                          ? marketColors.downBg
-                          : tokens.bgElevated,
-                    borderWidth: 1,
-                    borderColor: tokens.borderSubtle,
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Đổi trạng thái quyền Push demo"
-                >
-                  <Text
-                    style={[
-                      typeScale.micro,
-                      {
-                        fontWeight: '700',
-                        color:
-                          pushPermissionStatus === 'GRANTED'
-                            ? marketColors.up
-                            : pushPermissionStatus === 'DENIED'
-                              ? marketColors.down
-                              : tokens.textSecondary,
-                      },
-                    ]}
-                  >
-                    {pushPermissionStatus === 'GRANTED'
-                      ? 'Đã cấp quyền'
-                      : pushPermissionStatus === 'DENIED'
-                        ? 'Đã từ chối (chạm đổi)'
-                        : 'Chưa cấp (chạm giả lập DENIED)'}
-                  </Text>
-                </Pressable>
-              </HStack>
+                          ? 'Đã từ chối'
+                          : 'Chưa cấp'}
+                    </BadgeText>
+                  </Badge>
+                  <ChevronRight size={18} color={tokens.textMuted} />
+                </HStack>
+              ),
+            })}
 
-              <HStack className="gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setPushPermissionOpen(true)}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    borderColor: tokens.borderSubtle,
-                    backgroundColor: tokens.bgElevated,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <BellRing size={15} color={tokens.brand} />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: tokens.textPrimary, fontWeight: '700' },
-                    ]}
-                  >
-                    Xin quyền Push
-                  </ButtonText>
-                </Button>
+            {renderSettingsRow({
+              icon: <RefreshCw size={18} color={tokens.warning} />,
+              iconBg: tokens.warningSoft,
+              title: 'Giả lập trạng thái quyền',
+              subtitle:
+                pushPermissionStatus === 'DENIED'
+                  ? 'Đang ở DENIED (nhấn để trả về UNDETERMINED)'
+                  : 'Chuyển nhanh sang DENIED để test mở Cài đặt',
+              onPress: () =>
+                setPushPermissionStatus((prev) =>
+                  prev === 'DENIED' ? 'UNDETERMINED' : 'DENIED'
+                ),
+            })}
 
-                <Button
-                  size="sm"
-                  onPress={handleTriggerSamplePush}
-                  style={{
-                    flex: 1,
-                    minHeight: touchTarget.minHeight,
-                    backgroundColor: tokens.brand,
-                    borderRadius: radius.md,
-                  }}
-                >
-                  <Send size={14} color="#FFFFFF" />
-                  <ButtonText
-                    style={[
-                      typeScale.micro,
-                      { color: '#FFFFFF', fontWeight: '700' },
-                    ]}
-                  >
-                    {`Bắn thử Banner (${(pushSampleIdx % SAMPLE_PUSH_NOTIFICATIONS.length) + 1}/5)`}
-                  </ButtonText>
-                </Button>
-              </HStack>
-            </VStack>
-          </Card>
+            {renderSettingsRow({
+              icon: <Send size={18} color={marketColors.up} />,
+              iconBg: marketColors.upBg,
+              title: 'Gửi thử Push Banner nổi',
+              subtitle: `Bắn mẫu ${(pushSampleIdx % SAMPLE_PUSH_NOTIFICATIONS.length) + 1}/5 (Khớp lệnh / Giá / Tiền / Quyền / Bảo mật)`,
+              onPress: handleTriggerSamplePush,
+            })}
 
-          <PushPreferencesPanel value={pushPrefs} onChange={setPushPrefs} />
+            <PushPreferencesPanel
+              variant="flat"
+              value={pushPrefs}
+              onChange={setPushPrefs}
+            />
+          </View>
+        </View>
 
+        {/* Nhóm 5: Thiết bị đăng nhập (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Thiết bị đăng nhập')}
           <DeviceManagementList
+            variant="grouped"
             devices={deviceSessions}
             onRevokeDevice={(id) => {
               revokeDeviceSession(id);
@@ -831,110 +798,197 @@ export default function AccountAndMoreTabScreen() {
               );
             }}
           />
+        </View>
 
-          <Text
+        {/* Nhóm 6: Tiện ích hệ thống (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Tiện ích hệ thống')}
+          <View
             style={[
-              typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800', marginTop: 4 },
+              styles.groupCard,
+              {
+                backgroundColor: tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
             ]}
           >
-            Gói hội viên FinPulse Pro
-          </Text>
-          {paywallPlans.map((plan) => (
-            <PaywallPricingCard
-              key={plan.id}
-              plan={{
-                ...plan,
-                recommended: plan.id === selectedPaywallPlanId,
-              }}
-              onSelectPlan={(planId) => {
-                selectPaywallPlan(planId);
+            {renderSettingsRow({
+              icon: <Megaphone size={18} color={tokens.brand} />,
+              iconBg: tokens.brandSoft,
+              title: 'Thông báo sự kiện (Announcement)',
+              subtitle: 'Xem lại popup thông báo tính năng nổi bật',
+              onPress: () => setAnnouncementOpen(true),
+            })}
+
+            {renderSettingsRow({
+              icon: <Wrench size={18} color={tokens.warning} />,
+              iconBg: tokens.warningSoft,
+              title: 'Màn hình bảo trì hệ thống',
+              subtitle: 'Xem thử trạng thái MaintenanceScreen',
+              onPress: () => setMaintenanceOpen(true),
+            })}
+
+            {renderSettingsRow({
+              icon: <RefreshCw size={18} color={marketColors.up} />,
+              iconBg: marketColors.upBg,
+              title: 'Kiểm tra cập nhật ứng dụng',
+              subtitle: 'Phiên bản hiện tại 1.0.0',
+              onPress: () => setForceUpdateOpen(true),
+              showDivider: false,
+            })}
+          </View>
+        </View>
+
+        {/* Nhóm 7: Gói hội viên FinPulse Pro (1 tầng card) */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader('Gói hội viên FinPulse Pro')}
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: tokens.bgSurface,
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            {paywallPlans.map((plan, idx) => (
+              <React.Fragment key={plan.id}>
+                <PaywallPricingCard
+                  variant="flat"
+                  plan={{
+                    ...plan,
+                    recommended: plan.id === selectedPaywallPlanId,
+                  }}
+                  onSelectPlan={(planId) => {
+                    selectPaywallPlan(planId);
+                    showToast(
+                      'Đã chọn gói nâng cấp',
+                      `Gói ${plan.name} đã được kích hoạt mô phỏng.`
+                    );
+                  }}
+                />
+                {idx < paywallPlans.length - 1 ? (
+                  <View
+                    style={[
+                      styles.rowHairlineFull,
+                      { backgroundColor: tokens.borderSubtle },
+                    ]}
+                  />
+                ) : null}
+              </React.Fragment>
+            ))}
+          </View>
+        </View>
+
+        {/* Nhóm 8: Sản phẩm mở rộng */}
+        <View style={styles.sectionBlock}>
+          {renderGroupHeader(
+            'Sản phẩm mở rộng (Phái sinh · CW · Trái phiếu · SIP)'
+          )}
+          <VStack className="gap-3">
+            <FuturesContractSelector
+              contracts={futuresContracts}
+              selectedSymbol={selectedFuturesSymbol}
+              onSelect={selectFuturesSymbol}
+            />
+
+            {derivativesPositions.map((pos) => (
+              <LongShortPositionCard
+                key={pos.id}
+                position={pos}
+                onClosePosition={(posId) => {
+                  closeDerivativesPosition(posId);
+                  showToast(
+                    'Đã đóng vị thế phái sinh',
+                    `Hợp đồng ${pos.contractSymbol} đã tất toán mô phỏng.`
+                  );
+                }}
+              />
+            ))}
+
+            {warrants.map((w) => (
+              <WarrantSpecsTable key={w.symbol} specs={w} />
+            ))}
+
+            <YieldCalculatorSlider {...MOCK_BOND_OFFERINGS[0]} />
+
+            <SIPAutoInvestForm
+              fundCode={MOCK_SIP_FUNDS[0].fundCode}
+              fundName={MOCK_SIP_FUNDS[0].fundName}
+              minAmountVnd={MOCK_SIP_FUNDS[0].minAmountVnd}
+              onSubmit={(payload) => {
+                createSipPlan(payload);
                 showToast(
-                  'Đã chọn gói nâng cấp',
-                  `Gói ${plan.name} đã được kích hoạt mô phỏng.`
+                  'Đăng ký SIP thành công',
+                  `Đầu tư định kỳ ${payload.amountVnd.toLocaleString('en-US')}đ vào ${payload.fundCode}.`
                 );
               }}
             />
-          ))}
-        </VStack>
 
-        {/* Extended Financial Products: Derivatives, Covered Warrants, Bonds, SIP */}
-        <VStack className="gap-3">
-          <Text
-            style={[
-              typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
-            ]}
-          >
-            Sản phẩm mở rộng (Phái sinh / CW / Trái phiếu / SIP)
-          </Text>
-
-          <FuturesContractSelector
-            contracts={futuresContracts}
-            selectedSymbol={selectedFuturesSymbol}
-            onSelect={selectFuturesSymbol}
-          />
-
-          {derivativesPositions.map((pos) => (
-            <LongShortPositionCard
-              key={pos.id}
-              position={pos}
-              onClosePosition={(posId) => {
-                closeDerivativesPosition(posId);
-                showToast(
-                  'Đã đóng vị thế phái sinh',
-                  `Hợp đồng ${pos.contractSymbol} đã tất toán mô phỏng.`
-                );
-              }}
-            />
-          ))}
-
-          {warrants.map((w) => (
-            <WarrantSpecsTable key={w.symbol} specs={w} />
-          ))}
-
-          <YieldCalculatorSlider {...MOCK_BOND_OFFERINGS[0]} />
-
-          <SIPAutoInvestForm
-            fundCode={MOCK_SIP_FUNDS[0].fundCode}
-            fundName={MOCK_SIP_FUNDS[0].fundName}
-            minAmountVnd={MOCK_SIP_FUNDS[0].minAmountVnd}
-            onSubmit={(payload) => {
-              createSipPlan(payload);
-              showToast(
-                'Đăng ký SIP thành công',
-                `Đầu tư định kỳ ${payload.amountVnd.toLocaleString('en-US')}đ vào ${payload.fundCode}.`
-              );
-            }}
-          />
-
-          {sipSubscriptions.length > 0 ? (
-            <Card
-              style={[
-                styles.card,
-                {
-                  backgroundColor: tokens.bgSurface,
-                  borderColor: tokens.borderSubtle,
-                },
-              ]}
-            >
-              <HStack className="items-center gap-2 mb-1">
-                <BellRing size={15} color={marketColors.up} />
+            {sipSubscriptions.length > 0 ? (
+              <View
+                style={[
+                  styles.groupCard,
+                  styles.sipSummaryRow,
+                  {
+                    backgroundColor: tokens.bgSurface,
+                    borderColor: tokens.borderSubtle,
+                  },
+                ]}
+              >
+                <HStack className="items-center gap-2 mb-1">
+                  <BellRing size={15} color={marketColors.up} />
+                  <Text
+                    style={[
+                      typeScale.caption,
+                      { color: tokens.textPrimary, fontWeight: '700' },
+                    ]}
+                  >
+                    {`Kế hoạch SIP đang kích hoạt (${sipSubscriptions.length})`}
+                  </Text>
+                </HStack>
                 <Text
                   style={[
-                    typeScale.caption,
-                    { color: tokens.textPrimary, fontWeight: '700' },
+                    typeScale.micro,
+                    tabularNumsStyle,
+                    { color: tokens.textSecondary },
                   ]}
                 >
-                  {`Kế hoạch SIP đang kích hoạt (${sipSubscriptions.length})`}
+                  {`Gần nhất: ${sipSubscriptions[0].fundCode} · ${sipSubscriptions[0].amountVnd.toLocaleString('en-US')}đ (${sipSubscriptions[0].frequency})`}
                 </Text>
-              </HStack>
-              <Text style={[typeScale.micro, { color: tokens.textSecondary }]}>
-                {`Gần nhất: ${sipSubscriptions[0].fundCode} · ${sipSubscriptions[0].amountVnd.toLocaleString('en-US')}đ (${sipSubscriptions[0].frequency})`}
-              </Text>
-            </Card>
-          ) : null}
-        </VStack>
+              </View>
+            ) : null}
+          </VStack>
+        </View>
+
+        {/* Khối hành động cuối trang: Đăng xuất */}
+        <Pressable
+          onPress={() => {
+            setBiometricLocked(true);
+            showToast(
+              'Đã khóa phiên giao dịch',
+              'Xác thực sinh trắc học hoặc mã PIN để tiếp tục.'
+            );
+          }}
+          style={({ pressed }) => [
+            styles.logoutBlock,
+            {
+              backgroundColor: pressed ? marketColors.downBg : tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+          accessibilityRole="button"
+        >
+          <LogOut size={18} color={marketColors.down} />
+          <Text
+            style={[
+              typeScale.bodySmall,
+              { color: marketColors.down, fontWeight: '700' },
+            ]}
+          >
+            Đăng xuất & Khóa phiên giao dịch
+          </Text>
+        </Pressable>
       </ScrollView>
 
       {/* InAppSupportChat Modal */}
@@ -977,7 +1031,12 @@ export default function AccountAndMoreTabScreen() {
             () => setEkycOpen(false)
           )}
 
-          <ScrollView contentContainerStyle={styles.scrollContent}>
+          <ScrollView
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: spacing.xxxl },
+            ]}
+          >
             {/* Step Progress Pills */}
             <HStack className="gap-1.5">
               {[0, 1, 2, 3, 4].map((idx) => {
@@ -1294,12 +1353,76 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   scrollContent: {
-    padding: spacing.lg,
-    gap: spacing.md + 4,
-    paddingBottom: spacing.xxxl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: 18,
+  },
+  sectionBlock: {
+    width: '100%',
+  },
+  groupHeader: {
+    fontSize: 13,
+    fontWeight: '600',
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  groupCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  profileRow: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+  },
+  profileAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsRow: {
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 54,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+  },
+  rowIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowHairlineFull: {
+    height: StyleSheet.hairlineWidth,
+    width: '100%',
+  },
+  rowHairlineIndented: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: spacing.lg + 32 + spacing.md,
+  },
+  sipSummaryRow: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+  },
+  logoutBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 52,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginTop: 4,
   },
   card: {
-    borderRadius: radius.lg,
+    borderRadius: 18,
     borderWidth: 1,
     padding: spacing.md + 2,
   },
