@@ -86,6 +86,7 @@ Tài liệu tổng hợp **100% các component, primitive UI, theme và utility*
 | `CorporateActionCalendar` | [CorporateActionCalendar.tsx](./layout/CorporateActionCalendar.tsx) | `events`, `monthLabel`, `onSelectSymbol` | Lịch sự kiện quyền cổ tức tiền/cổ phiếu và họp ĐHĐCĐ theo ngày GDKHQ. |
 | `DateTimeRangePicker` | [DateTimeRangePicker.tsx](./layout/DateTimeRangePicker.tsx) | `value`, `onChange`, `includeTime`, `presets`, `minDate`, `maxDate`, `visible` | Bộ chọn khoảng thời gian **Từ lúc → Đến lúc** đầy đủ ngày/tháng/năm + giờ:phút, hỗ trợ preset nhanh, đổi tháng/năm trực tiếp, lưới chọn giờ/phút và tự động giữ `start <= end`. |
 | `InAppSupportChat` | [InAppSupportChat.tsx](./layout/InAppSupportChat.tsx) | `messages`, `agentName`, `onSendMessage`, `onAttachOrder`, `onAttachImage` | Giao diện chat CSKH 2 chiều hỗ trợ thẻ đính kèm lệnh/ảnh và ô nhập có `KeyboardAvoidingView`. |
+| `ModalBottomSheet` | [ModalBottomSheet.tsx](./layout/ModalBottomSheet.tsx) | `visible`, `onClose`, `closeOnBackdropPress`, `enableSwipeToDismiss`, `showDragHandle`, `avoidKeyboard`, `maxHeight`, `children` | Bottom sheet dùng chung: backdrop mờ fade in/out, trượt đáy Reanimated, drag handle vuốt xuống để đóng, padding safe-area đáy và tránh bàn phím iOS/Android. |
 
 ---
 
@@ -140,7 +141,7 @@ Tất cả module native đều nạp động qua `try { require(...) } catch {}
 
 | Component | File | Callback / Props chính | Hành vi chi tiết |
 | :--- | :--- | :--- | :--- |
-| `SmartOtpModal` | [SmartOtpModal.tsx](./security/SmartOtpModal.tsx) | `visible`, `title`, `errorMessage`, `onSubmitOtp`, `onResendOtp`, `onClose` | Modal nhập SmartOTP 6 số: hỗ trợ tự nhảy ô, dán 6 số, đếm ngược gửi lại mã và báo lỗi nhập sai. |
+| `SmartOtpModal` | [SmartOtpModal.tsx](./security/SmartOtpModal.tsx) | `visible`, `title`, `description`, `errorMessage`, `onSubmitOtp`, `onConfirm`, `onResendOtp`, `onClose` | Bottom sheet nhập SmartOTP 6 số (dùng `ModalBottomSheet`): tự focus, tự nhảy ô, Backspace lùi ô, dán 6 số, hiệu ứng rung khi lỗi, đếm ngược gửi lại mã. |
 | `DeviceManagementList` | [DeviceManagementList.tsx](./security/DeviceManagementList.tsx) | `devices`, `onRevokeDevice` | Liệt kê thiết bị đang đăng nhập/tin cậy SmartOTP và xác nhận thu hồi phiên từ xa qua `AlertDialog`. |
 | `BrokerContactCard` | [BrokerContactCard.tsx](./security/BrokerContactCard.tsx) | `broker`, `onCallPress`, `onMessagePress` | Thẻ thông tin chuyên viên tư vấn (Avatar, mã RM, chi nhánh, xếp hạng, nút Gọi/Nhắn tin `>= 44pt`). |
 | `PaywallPricingCard` | [PaywallPricingCard.tsx](./security/PaywallPricingCard.tsx) | `plan`, `onSelectPlan` | Thẻ gói hội viên nâng cấp kèm nhãn tiết kiệm, danh sách quyền lợi và nút chọn gói. |
@@ -153,7 +154,7 @@ Tất cả module native đều nạp động qua `try { require(...) } catch {}
 | :--- | :--- | :--- | :--- |
 | `SubAccountSwitcher` | [SubAccountSwitcher.tsx](./shell/SubAccountSwitcher.tsx) | `accounts`, `selectedId`, `onSelect` | Bộ chuyển đổi tiểu khoản (`01` Thường / `06` Margin / `08` Phái sinh) dựng từ Gluestack `Select`. |
 | `SessionStatusBanner` | [SessionStatusBanner.tsx](./shell/SessionStatusBanner.tsx) | `phase`, `variant` (`compact \| banner`), `message`, `onRetry` | Hiển thị trạng thái phiên sàn VN (`PRE`/`ATO`/`CONTINUOUS`/`BREAK`/`ATC`/`CLOSED`/`OFFLINE`/`RECONNECTING`). |
-| `GlobalSearchModal` | [GlobalSearchModal.tsx](./shell/GlobalSearchModal.tsx) | `visible`, `query`, `results`, `recentItems`, `onChangeQuery`, `onSelectItem`, `onClearRecent`, `onClose` | Modal tìm kiếm nhanh mã cổ phiếu, lối tắt tính năng và lịch sử tìm kiếm gần đây. |
+| `GlobalSearchModal` | [GlobalSearchModal.tsx](./shell/GlobalSearchModal.tsx) | `visible`, `query`, `results`, `recentItems`, `onChangeQuery`, `onSelectItem`, `onClearRecent`, `onClose` | Bottom sheet tìm kiếm nhanh (dùng `ModalBottomSheet`) mã cổ phiếu, lối tắt tính năng và lịch sử tìm kiếm gần đây. |
 | `NotificationCenter` | [NotificationCenter.tsx](./shell/NotificationCenter.tsx) | `items`, `onPressItem`, `onMarkAllRead` | Trung tâm thông báo phân 4 nhóm (*Khớp lệnh*, *Biến động tiền*, *Cảnh báo giá*, *Sự kiện*) và đánh dấu đã đọc tất cả. |
 | `PushNotificationBanner` | [PushNotificationBanner.tsx](./shell/PushNotificationBanner.tsx) | `visible`, `notification`, `autoHideMs`, `enableHaptics`, `onPress`, `onActionPress`, `onDismiss` | Banner thông báo đẩy nổi phía trên màn hình (slide animation Reanimated, vuốt lên để đóng, tự ẩn theo `autoHideMs`, haptic tùy chọn nếu có `expo-haptics`). |
 | `PushPermissionSheet` | [PushPermissionSheet.tsx](./shell/PushPermissionSheet.tsx) | `visible`, `permissionStatus`, `isLoading`, `onAllow`, `onOpenSettings`, `onDismiss` | Bottom sheet xin quyền Push Notification trước khi gọi hệ thống (hỗ trợ cả trạng thái bị từ chối kèm nút mở Cài đặt; kèm helper `requestOptionalPushPermissionSafe`). |

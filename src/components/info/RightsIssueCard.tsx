@@ -1,7 +1,8 @@
 import { FileCheck2, X } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 
+import { ModalBottomSheet } from '../layout/ModalBottomSheet';
 import { Badge, BadgeText } from '../ui/badge';
 import { Button, ButtonText } from '../ui/button';
 import { Card } from '../ui/card';
@@ -9,15 +10,7 @@ import { Divider } from '../ui/divider';
 import { Heading } from '../ui/heading';
 import { HStack } from '../ui/hstack';
 import { Input, InputField } from '../ui/input';
-import {
-  Modal,
-  ModalBackdrop,
-  ModalBody,
-  ModalCloseButton,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-} from '../ui/modal';
+import { Pressable } from '../ui/pressable';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 import { ExchangeTag } from '../atoms/SignalTag';
@@ -203,86 +196,96 @@ export function RightsIssueCard({
         </Card>
       )}
 
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)}>
-        <ModalBackdrop />
-        <ModalContent
-          style={{
-            backgroundColor: tokens.bgSurface,
-            borderColor: tokens.borderSubtle,
-            borderWidth: 1,
-            borderRadius: radius.xl,
-          }}
-        >
-          <ModalHeader>
+      <ModalBottomSheet visible={modalOpen} onClose={() => setModalOpen(false)}>
+        <VStack className="gap-4 pt-1">
+          <HStack className="items-center justify-between gap-2">
             <Heading
               style={[
                 typeScale.subtitle,
-                { color: tokens.textPrimary, fontWeight: '800' },
+                { color: tokens.textPrimary, fontWeight: '800', flex: 1 },
               ]}
+              numberOfLines={1}
             >
               {`Đăng ký quyền mua ${extractShortTicker(item.symbol)}`}
             </Heading>
-            <ModalCloseButton hitSlop={10}>
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setModalOpen(false);
+              }}
+              hitSlop={6}
+              style={{
+                minWidth: 36,
+                minHeight: 36,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Đóng"
+            >
               <X size={20} color={tokens.textSecondary} />
-            </ModalCloseButton>
-          </ModalHeader>
+            </Pressable>
+          </HStack>
 
-          <ModalBody>
-            <VStack className="gap-3">
-              <Text style={[typeScale.caption, { color: tokens.textSecondary }]}>
-                {`Số lượng tối đa được mua: ${formatCompactVolume(item.maxEligibleQty)} CP · Giá ${formatVndAmount(item.issuePrice)}/CP`}
+          <VStack className="gap-3">
+            <Text style={[typeScale.caption, { color: tokens.textSecondary }]}>
+              {`Số lượng tối đa được mua: ${formatCompactVolume(item.maxEligibleQty)} CP · Giá ${formatVndAmount(item.issuePrice)}/CP`}
+            </Text>
+
+            <Input
+              style={{
+                minHeight: touchTarget.minHeight,
+                backgroundColor: tokens.bgElevated,
+                borderColor: tokens.borderSubtle,
+                borderWidth: 1,
+                borderRadius: 12,
+                paddingHorizontal: spacing.md,
+              }}
+            >
+              <InputField
+                value={qtyText}
+                onChangeText={(txt) => setQtyText(txt.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                placeholder="Nhập số lượng đăng ký"
+                placeholderTextColor={tokens.textMuted}
+                style={[
+                  typeScale.input,
+                  tabularNumsStyle,
+                  { color: tokens.textPrimary, fontWeight: '700' },
+                ]}
+              />
+            </Input>
+
+            <HStack className="items-center justify-between">
+              <Text style={[typeScale.bodySmall, { color: tokens.textSecondary }]}>
+                Tổng tiền thanh toán
               </Text>
-
-              <Input
-                style={{
-                  minHeight: touchTarget.minHeight,
-                  backgroundColor: tokens.bgElevated,
-                  borderColor: tokens.borderSubtle,
-                  borderWidth: 1,
-                  borderRadius: radius.md,
-                  paddingHorizontal: spacing.md,
-                }}
+              <Text
+                style={[
+                  typeScale.subtitle,
+                  tabularNumsStyle,
+                  { color: tokens.brand, fontWeight: '800' },
+                ]}
+                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
               >
-                <InputField
-                  value={qtyText}
-                  onChangeText={(txt) => setQtyText(txt.replace(/[^0-9]/g, ''))}
-                  keyboardType="number-pad"
-                  placeholder="Nhập số lượng đăng ký"
-                  placeholderTextColor={tokens.textMuted}
-                  style={[
-                    typeScale.input,
-                    tabularNumsStyle,
-                    { color: tokens.textPrimary, fontWeight: '700' },
-                  ]}
-                />
-              </Input>
+                {formatVndAmount(totalCost)}
+              </Text>
+            </HStack>
+          </VStack>
 
-              <HStack className="items-center justify-between">
-                <Text style={[typeScale.bodySmall, { color: tokens.textSecondary }]}>
-                  Tổng tiền thanh toán
-                </Text>
-                <Text
-                  style={[
-                    typeScale.subtitle,
-                    tabularNumsStyle,
-                    { color: tokens.brand, fontWeight: '800' },
-                  ]}
-                  maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-                >
-                  {formatVndAmount(totalCost)}
-                </Text>
-              </HStack>
-            </VStack>
-          </ModalBody>
-
-          <ModalFooter className="gap-2">
+          <HStack style={{ gap: spacing.md, paddingTop: spacing.xs }}>
             <Button
               variant="outline"
-              onPress={() => setModalOpen(false)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setModalOpen(false);
+              }}
               style={{
                 flex: 1,
-                minHeight: touchTarget.minHeight,
+                height: 48,
+                borderRadius: 12,
                 borderColor: tokens.borderStrong,
+                backgroundColor: 'transparent',
               }}
             >
               <ButtonText
@@ -294,14 +297,16 @@ export function RightsIssueCard({
             <Button
               disabled={parsedQty <= 0}
               onPress={() => {
+                Keyboard.dismiss();
                 onConfirmRegister(item.id, parsedQty);
                 setModalOpen(false);
               }}
               style={{
                 flex: 1,
-                minHeight: touchTarget.minHeight,
+                height: 48,
+                borderRadius: 12,
                 backgroundColor: tokens.brand,
-                opacity: parsedQty <= 0 ? 0.5 : 1,
+                opacity: parsedQty <= 0 ? 0.42 : 1,
               }}
             >
               <ButtonText
@@ -310,9 +315,9 @@ export function RightsIssueCard({
                 Xác nhận
               </ButtonText>
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </HStack>
+        </VStack>
+      </ModalBottomSheet>
     </>
   );
 }

@@ -1,17 +1,10 @@
 import { Clock, Search, Trash2, X, Zap } from 'lucide-react-native';
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet } from 'react-native';
 
+import { ModalBottomSheet } from '../layout/ModalBottomSheet';
 import { HStack } from '../ui/hstack';
 import { Input, InputField, InputSlot } from '../ui/input';
-import {
-  Modal,
-  ModalBackdrop,
-  ModalBody,
-  ModalCloseButton,
-  ModalContent,
-  ModalHeader,
-} from '../ui/modal';
 import { Pressable } from '../ui/pressable';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
@@ -95,18 +88,9 @@ export function GlobalSearchModal({
   );
 
   return (
-    <Modal isOpen={visible} onClose={onClose} size="lg">
-      <ModalBackdrop />
-      <ModalContent
-        style={{
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-          borderWidth: 1,
-          borderRadius: radius.xl,
-          maxHeight: '85%',
-        }}
-      >
-        <ModalHeader>
+    <ModalBottomSheet visible={visible} onClose={onClose} maxHeight="88%">
+      <VStack className="gap-3 pt-1">
+        <HStack className="items-center justify-between gap-2">
           <Text
             style={[
               typeScale.title,
@@ -116,99 +100,113 @@ export function GlobalSearchModal({
           >
             Tìm kiếm nhanh
           </Text>
-          <ModalCloseButton hitSlop={10}>
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              onClose();
+            }}
+            hitSlop={6}
+            style={{
+              minWidth: 36,
+              minHeight: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng"
+          >
             <X size={20} color={tokens.textSecondary} />
-          </ModalCloseButton>
-        </ModalHeader>
+          </Pressable>
+        </HStack>
 
-        <ModalBody>
-          <VStack className="gap-3">
-            <Input
-              style={[
-                styles.inputBox,
-                {
-                  backgroundColor: tokens.bgElevated,
-                  borderColor: tokens.borderSubtle,
-                },
-              ]}
+        <Input
+          style={[
+            styles.inputBox,
+            {
+              backgroundColor: tokens.bgElevated,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          <InputSlot style={{ marginRight: 6 }}>
+            <Search size={18} color={tokens.textMuted} />
+          </InputSlot>
+          <InputField
+            value={query}
+            onChangeText={onChangeQuery}
+            placeholder="Nhập mã cổ phiếu hoặc tính năng..."
+            placeholderTextColor={tokens.textMuted}
+            autoCapitalize="characters"
+            style={[typeScale.input, { color: tokens.textPrimary }]}
+            maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+          />
+          {query.length > 0 ? (
+            <InputSlot
+              onPress={() => onChangeQuery('')}
+              style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}
             >
-              <InputSlot style={{ marginRight: 6 }}>
-                <Search size={18} color={tokens.textMuted} />
-              </InputSlot>
-              <InputField
-                value={query}
-                onChangeText={onChangeQuery}
-                placeholder="Nhập mã cổ phiếu hoặc tính năng..."
-                placeholderTextColor={tokens.textMuted}
-                autoCapitalize="characters"
-                style={[typeScale.input, { color: tokens.textPrimary }]}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              />
-              {query.length > 0 ? (
-                <InputSlot
-                  onPress={() => onChangeQuery('')}
-                  style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <X size={18} color={tokens.textMuted} />
-                </InputSlot>
-              ) : null}
-            </Input>
+              <X size={18} color={tokens.textMuted} />
+            </InputSlot>
+          ) : null}
+        </Input>
 
-            <ScrollView style={{ maxHeight: 340 }}>
-              {query.trim().length === 0 ? (
-                <VStack className="gap-1">
-                  {recentItems.length > 0 ? (
-                    <HStack className="items-center justify-between py-1">
+        <ScrollView
+          style={{ maxHeight: 320 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {query.trim().length === 0 ? (
+            <VStack className="gap-1">
+              {recentItems.length > 0 ? (
+                <HStack className="items-center justify-between py-1">
+                  <Text
+                    style={[
+                      typeScale.caption,
+                      { color: tokens.textMuted, fontWeight: '700' },
+                    ]}
+                    maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                  >
+                    TÌM KIẾM GẦN ĐÂY
+                  </Text>
+                  {onClearRecent ? (
+                    <Pressable
+                      onPress={onClearRecent}
+                      style={{
+                        minHeight: 36,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <Trash2 size={13} color={tokens.textMuted} />
                       <Text
-                        style={[
-                          typeScale.caption,
-                          { color: tokens.textMuted, fontWeight: '700' },
-                        ]}
+                        style={[typeScale.caption, { color: tokens.textMuted }]}
                         maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
                       >
-                        TÌM KIẾM GẦN ĐÂY
+                        Xóa lịch sử
                       </Text>
-                      {onClearRecent ? (
-                        <Pressable
-                          onPress={onClearRecent}
-                          style={{
-                            minHeight: 36,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                        >
-                          <Trash2 size={13} color={tokens.textMuted} />
-                          <Text
-                            style={[typeScale.caption, { color: tokens.textMuted }]}
-                            maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                          >
-                            Xóa lịch sử
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </HStack>
+                    </Pressable>
                   ) : null}
-                  {recentItems.map((item) => renderRow(item, true))}
-                </VStack>
-              ) : results.length === 0 ? (
-                <Text
-                  style={[
-                    typeScale.bodySmall,
-                    { color: tokens.textSecondary, textAlign: 'center', paddingVertical: 24 },
-                  ]}
-                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                >
-                  Không tìm thấy kết quả phù hợp.
-                </Text>
-              ) : (
-                results.map((item) => renderRow(item, false))
-              )}
-            </ScrollView>
-          </VStack>
-        </ModalBody>
-      </ModalContent>
-    </Modal>
+                </HStack>
+              ) : null}
+              {recentItems.map((item) => renderRow(item, true))}
+            </VStack>
+          ) : results.length === 0 ? (
+            <Text
+              style={[
+                typeScale.bodySmall,
+                { color: tokens.textSecondary, textAlign: 'center', paddingVertical: 24 },
+              ]}
+              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+            >
+              Không tìm thấy kết quả phù hợp.
+            </Text>
+          ) : (
+            results.map((item) => renderRow(item, false))
+          )}
+        </ScrollView>
+      </VStack>
+    </ModalBottomSheet>
   );
 }
 
