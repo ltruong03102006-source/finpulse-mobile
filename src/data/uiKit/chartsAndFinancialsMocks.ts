@@ -384,6 +384,123 @@ export function getMockOhlcvBars(
   });
 }
 
+function toYmdLocal(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getMockOhlcvBarsForTimeframe(
+  symbol: string,
+  fallbackPrice = 50_000,
+  exchange: 'HOSE' | 'HNX' | 'UPCOM' = 'HOSE',
+  timeframe = '1D'
+): CandleDatum[] {
+  const base = getMockOhlcvBars(symbol, fallbackPrice, exchange);
+  switch (timeframe) {
+    case '1m':
+      return base.slice(-18);
+    case '5m':
+      return base.slice(-24);
+    case '15m':
+      return base.slice(-30);
+    case '1H':
+      return base.slice(-40);
+    case '1W':
+      return generateCandleSeries({
+        exchange,
+        startPrice: Math.max(1000, Math.round(fallbackPrice * 0.84)),
+        baseVolume: 14_500_000,
+        barsCount: 32,
+        seed: symbol.length * 5 + 2,
+      });
+    case '1M':
+      return generateCandleSeries({
+        exchange,
+        startPrice: Math.max(1000, Math.round(fallbackPrice * 0.72)),
+        baseVolume: 48_000_000,
+        barsCount: 24,
+        seed: symbol.length * 7 + 3,
+      });
+    case '1Y':
+      return generateCandleSeries({
+        exchange,
+        startPrice: Math.max(1000, Math.round(fallbackPrice * 0.58)),
+        baseVolume: 180_000_000,
+        barsCount: 16,
+        seed: symbol.length * 11 + 1,
+      });
+    case '1D':
+    default:
+      return base;
+  }
+}
+
+export function getMockOhlcvBarsForRange(params: {
+  symbol: string;
+  fallbackPrice?: number;
+  exchange?: 'HOSE' | 'HNX' | 'UPCOM';
+  fromDate: Date;
+  toDate: Date;
+}): CandleDatum[] {
+  const {
+    symbol,
+    fallbackPrice = 50_000,
+    exchange = 'HOSE',
+    fromDate,
+    toDate,
+  } = params;
+  const fromYmd = toYmdLocal(fromDate);
+  const toYmd = toYmdLocal(toDate);
+
+  const base = getMockOhlcvBars(symbol, fallbackPrice, exchange);
+  const filtered = base.filter((b) => b.time >= fromYmd && b.time <= toYmd);
+  if (filtered.length >= 2) {
+    return filtered;
+  }
+
+  // Safe deterministic fallback when mock 60-bar dates don't cover the selected range
+  const startDay = new Date(
+    fromDate.getFullYear(),
+    fromDate.getMonth(),
+    fromDate.getDate()
+  );
+  const endDay = new Date(
+    toDate.getFullYear(),
+    toDate.getMonth(),
+    toDate.getDate()
+  );
+  const diffDays = Math.max(
+    1,
+    Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000) + 1
+  );
+  const count = Math.min(60, Math.max(10, diffDays));
+  const generated = generateCandleSeries({
+    exchange,
+    startPrice: Math.max(1000, Math.round(fallbackPrice * 0.91)),
+    baseVolume: 3_200_000,
+    barsCount: count,
+    seed: symbol.length * 4 + diffDays,
+  });
+
+  return generated.map((bar, idx) => {
+    const offsetDays =
+      count <= 1
+        ? 0
+        : Math.round((idx / (count - 1)) * Math.max(0, diffDays - 1));
+    const d = new Date(
+      startDay.getFullYear(),
+      startDay.getMonth(),
+      startDay.getDate() + offsetDays
+    );
+    return {
+      ...bar,
+      time: toYmdLocal(d),
+    };
+  });
+}
+
 export function getMockIntradayLine(
   symbol: string,
   refPrice = 50_000,
