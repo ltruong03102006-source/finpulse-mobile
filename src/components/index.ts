@@ -3,6 +3,7 @@ export * from './utils';
 export * from './types';
 export * from './shared';
 export * from './atoms';
+export * from './auth';
 export * from './charts';
 export * from './motion';
 export * from './native';
