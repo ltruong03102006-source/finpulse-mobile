@@ -140,6 +140,15 @@ export default function AnalysisAndSignalsTabScreen() {
   const notifications = useFinPulseMockStore((s) => s.notifications);
 
   const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
+  const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
+  const handleOpenChart = (symbol: string) => {
+    selectSymbol(symbol);
+    openChartSymbol(symbol);
+    router.push({
+      pathname: '/chart/[symbol]',
+      params: { symbol },
+    });
+  };
   const toggleWatchlistSymbol = useFinPulseMockStore(
     (s) => s.toggleWatchlistSymbol
   );
@@ -756,7 +765,7 @@ export default function AnalysisAndSignalsTabScreen() {
                 data={sig}
                 variant="flat"
                 onPress={() => {
-                  if (sig.symbol) selectSymbol(sig.symbol);
+                  if (sig.symbol) handleOpenChart(sig.symbol);
                 }}
               />
             </View>
@@ -898,7 +907,7 @@ export default function AnalysisAndSignalsTabScreen() {
               <NewsTickerCard
                 article={article}
                 variant="flat"
-                onPressSymbol={(sym) => selectSymbol(sym)}
+                onPressSymbol={handleOpenChart}
               />
             </View>
           ))}
@@ -913,7 +922,7 @@ export default function AnalysisAndSignalsTabScreen() {
               events={corporateEvents}
               monthLabel="Tháng 12/2026"
               variant="flat"
-              onSelectSymbol={(sym) => selectSymbol(sym)}
+              onSelectSymbol={handleOpenChart}
             />
           </View>
 
@@ -938,7 +947,7 @@ export default function AnalysisAndSignalsTabScreen() {
                 <CorporateActionCard
                   item={ca}
                   variant="flat"
-                  onPressSymbol={(sym) => selectSymbol(sym)}
+                  onPressSymbol={handleOpenChart}
                 />
               </View>
             ))}

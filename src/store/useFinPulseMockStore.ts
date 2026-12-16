@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import type { ChartDrawingItem } from '@/components/charts/chartTypes';
 import type {
   BankAccountItem,
   CashAdvancePreview,
@@ -25,6 +26,7 @@ import type {
   SettlementMilestone,
   SubAccountItem,
   SupportChatMessage,
+  TechnicalIndicatorKey,
   TechnicalSignalCardData,
   TickerRowData,
   WarrantSpecsData,
@@ -143,9 +145,17 @@ export interface FinPulseMockState {
   warrants: WarrantSpecsData[];
   sipSubscriptions: SIPAutoInvestPayload[];
   ekyc: EkycWorkflowState;
+  chartOpenSymbols: string[];
+  chartTimeframe: string;
+  chartIndicatorsBySymbol: Record<string, TechnicalIndicatorKey[]>;
+  chartDrawingsBySymbol: Record<string, ChartDrawingItem[]>;
 
   // Actions
   selectSymbol: (symbol: string) => void;
+  openChartSymbol: (symbol: string) => void;
+  setChartTimeframe: (timeframe: string) => void;
+  toggleChartIndicator: (symbol: string, indicator: TechnicalIndicatorKey) => void;
+  setChartDrawingsForSymbol: (symbol: string, drawings: ChartDrawingItem[]) => void;
   setSessionPhase: (phase: SessionPhase) => void;
   toggleHidePortfolioValues: () => void;
   setPrivacyShieldEnabled: (enabled: boolean) => void;
@@ -486,8 +496,50 @@ export const useFinPulseMockStore = create<FinPulseMockState>()((set, get) => {
       contractSigned: false,
       signatureBase64: null,
     },
+    chartOpenSymbols: ['HOSE:FPT', 'HOSE:SSI', 'HOSE:VNM'],
+    chartTimeframe: 'D',
+    chartIndicatorsBySymbol: {},
+    chartDrawingsBySymbol: {},
 
     selectSymbol: (selectedSymbol) => set({ selectedSymbol }),
+    openChartSymbol: (rawSymbol) =>
+      set((prev) => {
+        const trimmed = rawSymbol.trim();
+        const found = prev.tickers.find(
+          (t) =>
+            t.symbol === trimmed ||
+            t.ticker.toUpperCase() === trimmed.toUpperCase()
+        );
+        const resolved = found?.symbol ?? trimmed;
+        const nextOpen = prev.chartOpenSymbols.includes(resolved)
+          ? prev.chartOpenSymbols
+          : [resolved, ...prev.chartOpenSymbols].slice(0, 8);
+        return {
+          selectedSymbol: resolved,
+          chartOpenSymbols: nextOpen,
+        };
+      }),
+    setChartTimeframe: (chartTimeframe) => set({ chartTimeframe }),
+    toggleChartIndicator: (symbol, indicator) =>
+      set((prev) => {
+        const current = prev.chartIndicatorsBySymbol[symbol] ?? ['MA'];
+        const next = current.includes(indicator)
+          ? current.filter((item) => item !== indicator)
+          : [...current, indicator];
+        return {
+          chartIndicatorsBySymbol: {
+            ...prev.chartIndicatorsBySymbol,
+            [symbol]: next,
+          },
+        };
+      }),
+    setChartDrawingsForSymbol: (symbol, drawings) =>
+      set((prev) => ({
+        chartDrawingsBySymbol: {
+          ...prev.chartDrawingsBySymbol,
+          [symbol]: drawings,
+        },
+      })),
     setSessionPhase: (sessionPhase) => set({ sessionPhase }),
     toggleHidePortfolioValues: () =>
       set((s) => ({ hidePortfolioValues: !s.hidePortfolioValues })),

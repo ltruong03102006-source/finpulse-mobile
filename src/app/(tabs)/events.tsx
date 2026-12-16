@@ -22,7 +22,7 @@ import { Card } from '@/components/ui/card';
 import { ApiHttpError, type CorporateActionType } from '@/types';
 import { mapApiErrorToMessage } from '@/utils/formatters';
 import { useCorporateActionsQuery, useSystemStatusQuery } from '@/hooks';
-import { useScenarioStore } from '@/store';
+import { useFinPulseMockStore, useScenarioStore } from '@/store';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { usePalette } from '@/theme/usePalette';
 
@@ -35,6 +35,7 @@ export default function EventsTabScreen() {
 
   const dataSourceMode = useScenarioStore((s) => s.dataSourceMode);
   const scenario = useScenarioStore((s) => s.scenario);
+  const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
 
   const actionsQuery = useCorporateActionsQuery();
   const systemQuery = useSystemStatusQuery();
@@ -271,12 +272,13 @@ export default function EventsTabScreen() {
                   recordDate: action.record_date,
                   payableDate: action.payable_date,
                 }}
-                onPressSymbol={(symbol) =>
+                onPressSymbol={(symbol) => {
+                  openChartSymbol(symbol);
                   router.push({
-                    pathname: '/instrument/[symbol]',
-                    params: { symbol, initialTab: 'actions' },
-                  })
-                }
+                    pathname: '/chart/[symbol]',
+                    params: { symbol },
+                  });
+                }}
               />
             ))}
           </View>

@@ -407,12 +407,13 @@ export function getMockOhlcvBarsForTimeframe(
       return base.slice(-30);
     case '1H':
       return base.slice(-40);
+    case 'W':
     case '1W':
       return generateCandleSeries({
         exchange,
         startPrice: Math.max(1000, Math.round(fallbackPrice * 0.84)),
         baseVolume: 14_500_000,
-        barsCount: 32,
+        barsCount: 54,
         seed: symbol.length * 5 + 2,
       });
     case '1M':
@@ -431,6 +432,7 @@ export function getMockOhlcvBarsForTimeframe(
         barsCount: 16,
         seed: symbol.length * 11 + 1,
       });
+    case 'D':
     case '1D':
     default:
       return base;

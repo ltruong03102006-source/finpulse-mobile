@@ -24,6 +24,7 @@ import {
 } from '@/hooks';
 import { vpbankWsService } from '@/services/vpbankWsService';
 import {
+  useFinPulseMockStore,
   useLiveQuoteStore,
   useScenarioStore,
   useWatchlistStore,
@@ -102,6 +103,7 @@ export default function WatchlistTabScreen() {
 
   const watchedSymbols = useWatchlistStore((s) => s.symbols);
   const toggleWatchlist = useWatchlistStore((s) => s.toggleWatchlist);
+  const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
 
   const lastError = useLiveQuoteStore((s) => s.lastError);
   const enableSimulatedBands = useScenarioStore((s) => s.enableSimulatedBands);
@@ -304,12 +306,13 @@ export default function WatchlistTabScreen() {
               profile={item}
               enableSimulatedBands={enableSimulatedBands}
               onToggleWatchlist={toggleWatchlist}
-              onPress={(symbol) =>
+              onPress={(symbol) => {
+                openChartSymbol(symbol);
                 router.push({
-                  pathname: '/instrument/[symbol]',
+                  pathname: '/chart/[symbol]',
                   params: { symbol },
-                })
-              }
+                });
+              }}
             />
           )}
         />

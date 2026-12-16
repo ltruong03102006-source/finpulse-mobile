@@ -102,6 +102,7 @@ export default function MarketTabScreen() {
   const setSessionPhase = useFinPulseMockStore((s) => s.setSessionPhase);
   const toggleLiveTick = useFinPulseMockStore((s) => s.toggleLiveTick);
   const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
+  const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
   const toggleWatchlistSymbol = useFinPulseMockStore(
     (s) => s.toggleWatchlistSymbol
   );
@@ -185,7 +186,11 @@ export default function MarketTabScreen() {
 
   const handleOpenSymbolDetail = (symbol: string) => {
     selectSymbol(symbol);
-    router.push('/(tabs)/signals');
+    openChartSymbol(symbol);
+    router.push({
+      pathname: '/chart/[symbol]',
+      params: { symbol },
+    });
   };
 
   const handleQuickAction = (actionId: string) => {

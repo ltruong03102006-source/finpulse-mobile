@@ -65,6 +65,10 @@ export default function RootLayout() {
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen
+                name="chart/[symbol]"
+                options={{ headerShown: false, animation: 'slide_from_right' }}
+              />
+              <Stack.Screen
                 name="instrument/[symbol]"
                 options={{ headerShown: false }}
               />

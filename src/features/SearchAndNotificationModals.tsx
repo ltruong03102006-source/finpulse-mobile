@@ -42,6 +42,7 @@ export function SearchAndNotificationModals({
 
   const tickers = useFinPulseMockStore((s) => s.tickers);
   const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
+  const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
   const notifications = useFinPulseMockStore((s) => s.notifications);
   const markNotificationRead = useFinPulseMockStore(
     (s) => s.markNotificationRead
@@ -89,7 +90,11 @@ export function SearchAndNotificationModals({
 
     if (item.type === 'SYMBOL') {
       selectSymbol(item.id);
-      router.push('/(tabs)/signals');
+      openChartSymbol(item.id);
+      router.push({
+        pathname: '/chart/[symbol]',
+        params: { symbol: item.id },
+      });
       return;
     }
 
@@ -168,8 +173,12 @@ export function SearchAndNotificationModals({
                 markNotificationRead(item.id);
                 if (item.symbol) {
                   selectSymbol(item.symbol);
+                  openChartSymbol(item.symbol);
                   onCloseNotifications();
-                  router.push('/(tabs)/signals');
+                  router.push({
+                    pathname: '/chart/[symbol]',
+                    params: { symbol: item.symbol },
+                  });
                 }
               }}
               onMarkAllRead={markAllNotificationsRead}

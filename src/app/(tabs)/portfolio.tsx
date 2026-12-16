@@ -101,6 +101,7 @@ export default function PortfolioAndCashTabScreen() {
     (s) => s.toggleHidePortfolioValues
   );
   const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
+  const openChartSymbol = useFinPulseMockStore((s) => s.openChartSymbol);
   const prepareOrderDraft = useFinPulseMockStore((s) => s.prepareOrderDraft);
   const withdrawCash = useFinPulseMockStore((s) => s.withdrawCash);
   const advanceCash = useFinPulseMockStore((s) => s.advanceCash);
@@ -403,7 +404,11 @@ export default function PortfolioAndCashTabScreen() {
                         tone: 'brand',
                         onPress: () => {
                           selectSymbol(pos.symbol);
-                          router.push('/(tabs)/signals');
+                          openChartSymbol(pos.symbol);
+                          router.push({
+                            pathname: '/chart/[symbol]',
+                            params: { symbol: pos.symbol },
+                          });
                         },
                       },
                     ]}
@@ -427,12 +432,12 @@ export default function PortfolioAndCashTabScreen() {
                       position={pos}
                       variant="flat"
                       onPress={(sym) => {
-                        prepareOrderDraft({
-                          symbol: sym,
-                          side: 'SELL',
-                          price: pos.marketPrice,
+                        selectSymbol(sym);
+                        openChartSymbol(sym);
+                        router.push({
+                          pathname: '/chart/[symbol]',
+                          params: { symbol: sym },
                         });
-                        router.push('/(tabs)/trade');
                       }}
                     />
                   </SwipeableRow>
