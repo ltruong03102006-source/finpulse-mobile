@@ -21,7 +21,7 @@ import {
   SmartOtpModal,
   StateEmptyError,
   StatementExportSheet,
-  SubAccountSwitcher,
+  SubAccountPickerSheet,
   SwipeableRow,
   VietQRDepositCard,
   WithdrawCashPanel,
@@ -115,6 +115,7 @@ export default function PortfolioAndCashTabScreen() {
     useState<PortfolioSectionTab>('HOLDINGS');
   const [navPeriod, setNavPeriod] = useState<NavTimeframeKey>('1T');
   const [statementOpen, setStatementOpen] = useState(false);
+  const [subPickerOpen, setSubPickerOpen] = useState(false);
   const [pendingWithdraw, setPendingWithdraw] =
     useState<WithdrawCashPayload | null>(null);
   const [otpError, setOtpError] = useState<string | null>(null);
@@ -226,7 +227,7 @@ export default function PortfolioAndCashTabScreen() {
       edges={['top']}
       style={[styles.screen, { backgroundColor: tokens.bgPrimary }]}
     >
-      {/* Header + SubAccountSwitcher */}
+      {/* Header */}
       <VStack
         style={[
           styles.header,
@@ -236,7 +237,7 @@ export default function PortfolioAndCashTabScreen() {
           },
         ]}
       >
-        <HStack className="items-center justify-between gap-2 pb-2">
+        <HStack className="items-center justify-between gap-2">
           <Text
             style={[
               typeScale.title,
@@ -269,12 +270,6 @@ export default function PortfolioAndCashTabScreen() {
             </ButtonText>
           </Button>
         </HStack>
-
-        <SubAccountSwitcher
-          accounts={subAccounts}
-          selectedId={activeSubAccountId}
-          onSelect={setActiveSubAccount}
-        />
       </VStack>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -288,6 +283,7 @@ export default function PortfolioAndCashTabScreen() {
             navPeriod={navPeriod}
             onChangeNavPeriod={setNavPeriod}
             showChartSlot
+            onPressSubAccount={() => setSubPickerOpen(true)}
           />
 
           <AssetAllocationDonut
@@ -315,15 +311,19 @@ export default function PortfolioAndCashTabScreen() {
           {marginHealth ? (
             <MarginHealthGauge {...marginHealth} />
           ) : (
-            <Box style={getSoftCardStyle(tokens)}>
+            <Pressable
+              onPress={() => setSubPickerOpen(true)}
+              style={getSoftCardStyle(tokens)}
+              accessibilityRole="button"
+            >
               <Text style={[typeScale.caption, { color: tokens.textSecondary }]}>
-                Chọn tiểu khoản{' '}
+                Chạm để chuyển sang tiểu khoản{' '}
                 <Text style={{ color: tokens.brand, fontWeight: '700' }}>
                   06 - Ký quỹ (Margin)
                 </Text>{' '}
-                ở phía trên để xem đồng hồ tỷ lệ an toàn RTT.
+                và xem đồng hồ tỷ lệ an toàn RTT.
               </Text>
-            </Box>
+            </Pressable>
           )}
 
           {/* Section Sub-Tabs (HStack + Pressable + Box) */}
@@ -608,6 +608,14 @@ export default function PortfolioAndCashTabScreen() {
           );
         }}
       />
+
+      <SubAccountPickerSheet
+        visible={subPickerOpen}
+        accounts={subAccounts}
+        selectedId={activeSubAccountId}
+        onSelect={setActiveSubAccount}
+        onClose={() => setSubPickerOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -630,7 +638,7 @@ const styles = StyleSheet.create({
   },
   topCardsSection: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.lg,
     gap: spacing.md,
   },

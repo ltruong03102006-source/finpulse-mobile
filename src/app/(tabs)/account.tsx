@@ -47,6 +47,7 @@ import {
   PushPermissionSheet,
   PushPreferencesPanel,
   SIPAutoInvestForm,
+  SubAccountSwitcher,
   WarrantSpecsTable,
   YieldCalculatorSlider,
   radius,
@@ -140,6 +141,8 @@ export default function AccountAndMoreTabScreen() {
   const themeMode = useThemeStore((s) => s.mode);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
+  const subAccounts = useFinPulseMockStore((s) => s.subAccounts);
+  const activeSubAccountId = useFinPulseMockStore((s) => s.activeSubAccountId);
   const privacyShieldEnabled = useFinPulseMockStore(
     (s) => s.privacyShieldEnabled
   );
@@ -160,6 +163,9 @@ export default function AccountAndMoreTabScreen() {
   const sipSubscriptions = useFinPulseMockStore((s) => s.sipSubscriptions);
   const ekyc = useFinPulseMockStore((s) => s.ekyc);
 
+  const setActiveSubAccount = useFinPulseMockStore(
+    (s) => s.setActiveSubAccount
+  );
   const setPrivacyShieldEnabled = useFinPulseMockStore(
     (s) => s.setPrivacyShieldEnabled
   );
@@ -359,6 +365,50 @@ export default function AccountAndMoreTabScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Tiểu khoản giao dịch mặc định */}
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: tokens.bgSurface,
+              borderColor: tokens.borderSubtle,
+            },
+          ]}
+        >
+          <VStack className="gap-2.5">
+            <HStack className="items-center justify-between gap-2">
+              <Text
+                style={[
+                  typeScale.subtitle,
+                  { color: tokens.textPrimary, fontWeight: '800' },
+                ]}
+              >
+                Tiểu khoản giao dịch
+              </Text>
+              <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
+                Đồng bộ toàn app
+              </Text>
+            </HStack>
+
+            <SubAccountSwitcher
+              accounts={subAccounts}
+              selectedId={activeSubAccountId}
+              onSelect={(id) => {
+                setActiveSubAccount(id);
+                const target = subAccounts.find((a) => a.id === id);
+                if (target) {
+                  showToast(
+                    `Đã chuyển sang Tiểu khoản ${target.code}`,
+                    'Số dư, sức mua và tỷ lệ ký quỹ đã tự động đồng bộ.'
+                  );
+                }
+              }}
+              variant="row"
+              trailIcon="chevron-right"
+            />
+          </VStack>
+        </Card>
+
         {/* Broker Contact & InAppSupportChat */}
         <VStack className="gap-2.5">
           <Text

@@ -29,7 +29,6 @@ import {
   MarketIndexTicker,
   QuickActionGrid,
   SessionStatusBanner,
-  SubAccountSwitcher,
   SwipeableRow,
   TickerRow,
   TopMoversCard,
@@ -96,15 +95,10 @@ export default function MarketTabScreen() {
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
   const tickers = useFinPulseMockStore((s) => s.tickers);
-  const subAccounts = useFinPulseMockStore((s) => s.subAccounts);
-  const activeSubAccountId = useFinPulseMockStore((s) => s.activeSubAccountId);
   const sessionPhase = useFinPulseMockStore((s) => s.sessionPhase);
   const liveTickEnabled = useFinPulseMockStore((s) => s.liveTickEnabled);
   const notifications = useFinPulseMockStore((s) => s.notifications);
 
-  const setActiveSubAccount = useFinPulseMockStore(
-    (s) => s.setActiveSubAccount
-  );
   const setSessionPhase = useFinPulseMockStore((s) => s.setSessionPhase);
   const toggleLiveTick = useFinPulseMockStore((s) => s.toggleLiveTick);
   const selectSymbol = useFinPulseMockStore((s) => s.selectSymbol);
@@ -496,14 +490,6 @@ export default function MarketTabScreen() {
             </Pressable>
           </HStack>
         </HStack>
-
-        <View style={{ marginTop: spacing.sm }}>
-          <SubAccountSwitcher
-            accounts={subAccounts}
-            selectedId={activeSubAccountId}
-            onSelect={setActiveSubAccount}
-          />
-        </View>
       </VStack>
 
       <VirtualizedPriceList
@@ -560,7 +546,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
   },
   topCanvasSection: {
     gap: spacing.md,
