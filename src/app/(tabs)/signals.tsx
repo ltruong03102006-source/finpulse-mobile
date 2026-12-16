@@ -15,7 +15,6 @@ import {
   FundamentalScoreBadges,
   FundamentalsSummaryCard,
   IndicatorToolbar,
-  LineAreaChart,
   NUMERIC_FONT_MULTIPLIER,
   NewsTickerCard,
   OrderBookWidget,
@@ -36,6 +35,7 @@ import {
   spacing,
   tabularNumsStyle,
   touchTarget,
+  type ChartDrawingItem,
   type DateTimeRangeValue,
   type TechnicalIndicatorKey,
   typeScale,
@@ -68,7 +68,6 @@ import {
   getMockFinancialMetrics,
   getMockFundamentalBadges,
   getMockFundamentalPeriods,
-  getMockIntradayLine,
   getMockOhlcvBarsForRange,
   getMockOhlcvBarsForTimeframe,
   getMockOrderBookForSymbol,
@@ -185,6 +184,9 @@ export default function AnalysisAndSignalsTabScreen() {
   const [activeIndicators, setActiveIndicators] = useState<
     TechnicalIndicatorKey[]
   >(['MA']);
+  const [drawingsBySymbol, setDrawingsBySymbol] = useState<
+    Record<string, ChartDrawingItem[]>
+  >({});
   const [orderBookLevels, setOrderBookLevels] = useState<3 | 10>(3);
   const [finPeriodMode, setFinPeriodMode] = useState<'quarter' | 'annual'>(
     'quarter'
@@ -230,31 +232,6 @@ export default function AnalysisAndSignalsTabScreen() {
     rangeMode,
     customRange,
     timeframe,
-  ]);
-
-  const intradayLine = useMemo(() => {
-    if (rangeMode === 'CUSTOM' && candles.length > 0) {
-      return {
-        refPrice: candles[0].open,
-        points: candles.map((c) => ({
-          label: `${c.time.slice(8, 10)}/${c.time.slice(5, 7)}`,
-          value: c.close,
-        })),
-      };
-    }
-    return getMockIntradayLine(
-      activeTicker.symbol,
-      refPrice,
-      exchange,
-      currentPrice
-    );
-  }, [
-    rangeMode,
-    candles,
-    activeTicker.symbol,
-    refPrice,
-    exchange,
-    currentPrice,
   ]);
 
   const orderBook = useMemo(
@@ -577,7 +554,7 @@ export default function AnalysisAndSignalsTabScreen() {
                 {(
                   [
                     { id: 'CANDLE', label: 'Nến OHLCV' },
-                    { id: 'AREA', label: 'Đường trong ngày' },
+                    { id: 'AREA', label: 'Đường giá' },
                   ] as const
                 ).map((opt) => {
                   const active = chartType === opt.id;
@@ -650,21 +627,22 @@ export default function AnalysisAndSignalsTabScreen() {
             </HStack>
 
             <WidgetErrorBoundary title="Biểu đồ đang gặp sự cố">
-              {chartType === 'CANDLE' ? (
-                <CandlestickChart
-                  bars={candles}
-                  height={250}
-                  activeIndicators={activeIndicators}
-                  variant="flat"
-                />
-              ) : (
-                <LineAreaChart
-                  data={intradayLine.points}
-                  referenceValue={intradayLine.refPrice}
-                  height={210}
-                  formatValue={(v) => formatStockPrice(v)}
-                />
-              )}
+              <CandlestickChart
+                bars={candles}
+                mode={chartType === 'CANDLE' ? 'candle' : 'line'}
+                showModeToggle={false}
+                referencePrice={refPrice}
+                height={250}
+                activeIndicators={activeIndicators}
+                drawings={drawingsBySymbol[activeTicker.symbol] ?? []}
+                onDrawingsChange={(nextDrawings) =>
+                  setDrawingsBySymbol((prev) => ({
+                    ...prev,
+                    [activeTicker.symbol]: nextDrawings,
+                  }))
+                }
+                variant="flat"
+              />
             </WidgetErrorBoundary>
 
             <IndicatorToolbar
