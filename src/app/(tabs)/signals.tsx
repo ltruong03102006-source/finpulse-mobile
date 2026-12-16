@@ -16,7 +16,6 @@ import {
   FundamentalsSummaryCard,
   IndicatorToolbar,
   LineAreaChart,
-  MetricTile,
   NUMERIC_FONT_MULTIPLIER,
   NewsTickerCard,
   OrderBookWidget,
@@ -52,7 +51,6 @@ import {
   ActionsheetScrollView,
 } from '@/components/ui/actionsheet';
 import { Badge, BadgeText } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
 import { Divider } from '@/components/ui/divider';
 import { Heading } from '@/components/ui/heading';
 import { HStack } from '@/components/ui/hstack';
@@ -341,10 +339,19 @@ export default function AnalysisAndSignalsTabScreen() {
     );
   };
 
+  const sectionDividerBg =
+    tokens.mode === 'light' ? tokens.bgElevated : tokens.bgPrimary;
+
+  const renderSectionDivider = () => (
+    <View
+      style={[styles.sectionDivider, { backgroundColor: sectionDividerBg }]}
+    />
+  );
+
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.screen, { backgroundColor: tokens.bgPrimary }]}
+      style={[styles.screen, { backgroundColor: tokens.bgSurface }]}
     >
       {/* Top Symbol Control Bar */}
       <View
@@ -451,272 +458,342 @@ export default function AnalysisAndSignalsTabScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Price & Reference Overview Card (PriceBadge, PercentBadge, SignalTag, MetricTile) */}
-        <Card
-          style={[
-            styles.card,
-            {
-              backgroundColor: tokens.bgSurface,
-              borderColor: tokens.borderSubtle,
-            },
-          ]}
-        >
-          <VStack className="gap-3">
-            <HStack className="items-center justify-between gap-2">
-              <PriceBadge
-                price={activeTicker.price}
-                refPrice={refPrice}
-                ceilPrice={ceilPrice}
-                floorPrice={floorPrice}
-                change={activeTicker.change}
-                changePercent={activeTicker.changePercent}
-                size="lg"
-                showChangePill
-              />
-
-              <VStack className="items-end gap-1.5">
-                {matchingSignal ? (
-                  <SignalTag action={matchingSignal.action} size="md" />
-                ) : null}
-                <PercentBadge
-                  percent={activeTicker.changePercent}
-                  size="sm"
-                />
-              </VStack>
-            </HStack>
-
-            <HStack className="gap-2">
-              <MetricTile
-                label="Trần"
-                value={formatStockPrice(ceilPrice)}
-                valueColor={marketColors.ceil}
-              />
-              <MetricTile
-                label="Tham chiếu"
-                value={formatStockPrice(refPrice)}
-                valueColor={marketColors.ref}
-              />
-              <MetricTile
-                label="Sàn"
-                value={formatStockPrice(floorPrice)}
-                valueColor={marketColors.floor}
-              />
-              <MetricTile
-                label="Khối lượng"
-                value={formatCompactVolume(volumeNum)}
-              />
-            </HStack>
-          </VStack>
-        </Card>
-
-        {/* Chart Mode Switch + Timeframe Range Toolbar + Indicator Toolbar + Candlestick / LineArea */}
-        <VStack className="gap-2">
+        {/* Section 1: Khối tổng quan giá & thông số phiên (phẳng, không card bọc) */}
+        <View style={styles.sectionBlock}>
           <HStack className="items-center justify-between gap-2">
-            <Text
-              style={[
-                typeScale.subtitle,
-                { color: tokens.textPrimary, fontWeight: '800', flexShrink: 1 },
-              ]}
-              numberOfLines={1}
-            >
-              {`Biểu đồ kỹ thuật (${rangeMode === 'CUSTOM' ? 'Tùy chỉnh' : timeframe})`}
-            </Text>
+            <PriceBadge
+              price={activeTicker.price}
+              refPrice={refPrice}
+              ceilPrice={ceilPrice}
+              floorPrice={floorPrice}
+              change={activeTicker.change}
+              changePercent={activeTicker.changePercent}
+              size="lg"
+              showChangePill
+            />
 
-            <HStack className="gap-1.5">
-              {(
-                [
-                  { id: 'CANDLE', label: 'Nến OHLCV' },
-                  { id: 'AREA', label: 'Đường trong ngày' },
-                ] as const
-              ).map((opt) => {
-                const active = chartType === opt.id;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    onPress={() => setChartType(opt.id)}
+            <VStack className="items-end gap-1.5">
+              {matchingSignal ? (
+                <SignalTag action={matchingSignal.action} size="md" />
+              ) : null}
+              <PercentBadge percent={activeTicker.changePercent} size="sm" />
+            </VStack>
+          </HStack>
+
+          <View
+            style={[
+              styles.overviewMetricsRow,
+              { borderTopColor: tokens.borderSubtle },
+            ]}
+          >
+            {[
+              {
+                key: 'ceil',
+                label: 'Trần',
+                value: formatStockPrice(ceilPrice),
+                color: marketColors.ceil,
+              },
+              {
+                key: 'ref',
+                label: 'Tham chiếu',
+                value: formatStockPrice(refPrice),
+                color: marketColors.ref,
+              },
+              {
+                key: 'floor',
+                label: 'Sàn',
+                value: formatStockPrice(floorPrice),
+                color: marketColors.floor,
+              },
+              {
+                key: 'volume',
+                label: 'Khối lượng',
+                value: formatCompactVolume(volumeNum),
+                color: tokens.textPrimary,
+              },
+            ].map((metric, idx) => (
+              <React.Fragment key={metric.key}>
+                {idx > 0 ? (
+                  <View
                     style={[
-                      styles.pillBtn,
+                      styles.overviewMetricDivider,
+                      { backgroundColor: tokens.borderSubtle },
+                    ]}
+                  />
+                ) : null}
+                <View style={styles.overviewMetricCol}>
+                  <Text
+                    style={[
+                      typeScale.micro,
                       {
-                        backgroundColor: active
-                          ? tokens.brand
-                          : tokens.bgSurface,
-                        borderColor: active
-                          ? tokens.brand
-                          : tokens.borderSubtle,
+                        color: tokens.textMuted,
+                        fontWeight: '600',
+                        textAlign: 'center',
                       },
                     ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
+                    maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
                   >
-                    <Text
+                    {metric.label}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.overviewMetricValue,
+                      tabularNumsStyle,
+                      { color: metric.color },
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
+                    maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+                  >
+                    {metric.value}
+                  </Text>
+                </View>
+              </React.Fragment>
+            ))}
+          </View>
+        </View>
+
+        {renderSectionDivider()}
+
+        {/* Section 2: Biểu đồ kỹ thuật (trực tiếp trên nền chính, không card bọc) */}
+        <View style={styles.sectionBlock}>
+          <VStack className="gap-2.5">
+            <HStack className="items-center justify-between gap-2">
+              <Text
+                style={[
+                  typeScale.subtitle,
+                  { color: tokens.textPrimary, fontWeight: '800', flexShrink: 1 },
+                ]}
+                numberOfLines={1}
+              >
+                {`Biểu đồ kỹ thuật (${rangeMode === 'CUSTOM' ? 'Tùy chỉnh' : timeframe})`}
+              </Text>
+
+              <HStack className="gap-1.5">
+                {(
+                  [
+                    { id: 'CANDLE', label: 'Nến OHLCV' },
+                    { id: 'AREA', label: 'Đường trong ngày' },
+                  ] as const
+                ).map((opt) => {
+                  const active = chartType === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => setChartType(opt.id)}
                       style={[
-                        typeScale.micro,
+                        styles.pillBtn,
                         {
-                          color: active ? '#FFFFFF' : tokens.textSecondary,
-                          fontWeight: '700',
+                          backgroundColor: active
+                            ? tokens.brand
+                            : tokens.bgElevated,
+                          borderColor: active
+                            ? tokens.brand
+                            : tokens.borderSubtle,
                         },
                       ]}
                     >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          typeScale.micro,
+                          {
+                            color: active ? '#FFFFFF' : tokens.textSecondary,
+                            fontWeight: '700',
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </HStack>
             </HStack>
-          </HStack>
 
-          {/* Toolbar 1 hàng ngang: Dropdown Trigger (trái) + Live Clock UTC+7 (phải) */}
-          <HStack style={styles.chartToolbarRow}>
-            <Pressable
-              onPress={() => setRangeDropdownOpen(true)}
-              style={[
-                styles.rangeDropdownTrigger,
-                {
-                  backgroundColor: tokens.bgSurface,
-                  borderColor: rangeDropdownOpen
-                    ? tokens.brand
-                    : tokens.borderSubtle,
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Chọn phạm vi thời gian biểu đồ"
-            >
-              <Text
+            {/* Toolbar 1 hàng ngang: Dropdown Trigger (trái) + Live Clock UTC+7 (phải) */}
+            <HStack style={styles.chartToolbarRow}>
+              <Pressable
+                onPress={() => setRangeDropdownOpen(true)}
                 style={[
-                  typeScale.caption,
-                  tabularNumsStyle,
-                  { color: tokens.textPrimary, fontWeight: '700' },
-                ]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-              >
-                {rangeMode === 'CUSTOM'
-                  ? `${formatShortDateYY(customRange.start)} - ${formatShortDateYY(customRange.end)}`
-                  : `Phạm vi: ${timeframe}`}
-              </Text>
-              <ChevronDown size={15} color={tokens.textSecondary} />
-            </Pressable>
-
-            <LiveUtcPlus7Clock />
-          </HStack>
-
-          <WidgetErrorBoundary title="Biểu đồ đang gặp sự cố">
-            {chartType === 'CANDLE' ? (
-              <CandlestickChart
-                bars={candles}
-                height={250}
-                activeIndicators={activeIndicators}
-              />
-            ) : (
-              <Card
-                style={[
-                  styles.card,
+                  styles.rangeDropdownTrigger,
                   {
-                    backgroundColor: tokens.bgSurface,
-                    borderColor: tokens.borderSubtle,
+                    backgroundColor: tokens.bgElevated,
+                    borderColor: rangeDropdownOpen
+                      ? tokens.brand
+                      : tokens.borderSubtle,
                   },
                 ]}
+                accessibilityRole="button"
+                accessibilityLabel="Chọn phạm vi thời gian biểu đồ"
               >
+                <Text
+                  style={[
+                    typeScale.caption,
+                    tabularNumsStyle,
+                    { color: tokens.textPrimary, fontWeight: '700' },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+                >
+                  {rangeMode === 'CUSTOM'
+                    ? `${formatShortDateYY(customRange.start)} - ${formatShortDateYY(customRange.end)}`
+                    : `Phạm vi: ${timeframe}`}
+                </Text>
+                <ChevronDown size={15} color={tokens.textSecondary} />
+              </Pressable>
+
+              <LiveUtcPlus7Clock />
+            </HStack>
+
+            <WidgetErrorBoundary title="Biểu đồ đang gặp sự cố">
+              {chartType === 'CANDLE' ? (
+                <CandlestickChart
+                  bars={candles}
+                  height={250}
+                  activeIndicators={activeIndicators}
+                  variant="flat"
+                />
+              ) : (
                 <LineAreaChart
                   data={intradayLine.points}
                   referenceValue={intradayLine.refPrice}
                   height={210}
                   formatValue={(v) => formatStockPrice(v)}
                 />
-              </Card>
-            )}
-          </WidgetErrorBoundary>
+              )}
+            </WidgetErrorBoundary>
 
-          <IndicatorToolbar
-            activeIndicators={activeIndicators}
-            onToggle={toggleIndicator}
-          />
-        </VStack>
+            <IndicatorToolbar
+              activeIndicators={activeIndicators}
+              onToggle={toggleIndicator}
+            />
+          </VStack>
+        </View>
 
-        {/* Deep Order Book (3/10 levels -> tap jumps to Tab 3 Trade) + Time & Sales Feed */}
-        <VStack className="gap-2.5">
-          <HStack className="items-center justify-between">
-            <Text
-              style={[
-                typeScale.subtitle,
-                { color: tokens.textPrimary, fontWeight: '800' },
-              ]}
-            >
-              Sổ lệnh & Khớp lệnh
-            </Text>
+        {renderSectionDivider()}
 
-            <Pressable
-              onPress={() => setOrderBookLevels((lv) => (lv === 3 ? 10 : 3))}
-              style={[
-                styles.pillBtn,
-                {
-                  backgroundColor: tokens.bgSurface,
-                  borderColor: tokens.borderSubtle,
-                },
-              ]}
-            >
+        {/* Section 3: Sổ lệnh & Khớp lệnh (phẳng hoàn toàn, hairline 1px) */}
+        <View style={styles.sectionBlock}>
+          <VStack className="gap-3">
+            <HStack className="items-center justify-between">
               <Text
                 style={[
-                  typeScale.micro,
-                  { color: tokens.brand, fontWeight: '700' },
+                  typeScale.subtitle,
+                  { color: tokens.textPrimary, fontWeight: '800' },
                 ]}
               >
-                {orderBookLevels === 3 ? 'Mở rộng 10 bước' : 'Thu gọn 3 bước'}
+                Sổ lệnh & Khớp lệnh
               </Text>
-            </Pressable>
-          </HStack>
 
-          <OrderBookWidget
-            key={`${activeTicker.symbol}-${orderBookLevels}`}
-            data={orderBook}
-            refPrice={refPrice}
-            ceilPrice={ceilPrice}
-            floorPrice={floorPrice}
-            defaultLevels={orderBookLevels}
-            onSelectPrice={(price, side) => {
-              prepareOrderDraft({
-                symbol: activeTicker.symbol,
-                side,
-                price,
-              });
-              router.push('/(tabs)/trade');
-            }}
-          />
+              <Pressable
+                onPress={() => setOrderBookLevels((lv) => (lv === 3 ? 10 : 3))}
+                style={[
+                  styles.pillBtn,
+                  {
+                    backgroundColor: tokens.bgElevated,
+                    borderColor: tokens.borderSubtle,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typeScale.micro,
+                    { color: tokens.brand, fontWeight: '700' },
+                  ]}
+                >
+                  {orderBookLevels === 3 ? 'Mở rộng 10 bước' : 'Thu gọn 3 bước'}
+                </Text>
+              </Pressable>
+            </HStack>
 
-          <TimeAndSalesFeed
-            trades={tradeFeed}
-            refPrice={refPrice}
-            ceilPrice={ceilPrice}
-            floorPrice={floorPrice}
-            maxItems={12}
-          />
-        </VStack>
+            <OrderBookWidget
+              key={`${activeTicker.symbol}-${orderBookLevels}`}
+              data={orderBook}
+              refPrice={refPrice}
+              ceilPrice={ceilPrice}
+              floorPrice={floorPrice}
+              defaultLevels={orderBookLevels}
+              variant="flat"
+              onSelectPrice={(price, side) => {
+                prepareOrderDraft({
+                  symbol: activeTicker.symbol,
+                  side,
+                  price,
+                });
+                router.push('/(tabs)/trade');
+              }}
+            />
 
-        {/* Signals List (BUY / SELL / HOLD / WATCH) */}
-        <VStack className="gap-2">
+            <View
+              style={[
+                styles.innerHairlineBlock,
+                { borderTopColor: tokens.borderSubtle },
+              ]}
+            >
+              <TimeAndSalesFeed
+                trades={tradeFeed}
+                refPrice={refPrice}
+                ceilPrice={ceilPrice}
+                floorPrice={floorPrice}
+                maxItems={12}
+                variant="flat"
+              />
+            </View>
+          </VStack>
+        </View>
+
+        {renderSectionDivider()}
+
+        {/* Section 4: Tín hiệu kỹ thuật đa mã */}
+        <View style={styles.sectionBlock}>
           <Text
             style={[
               typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
+              {
+                color: tokens.textPrimary,
+                fontWeight: '800',
+                marginBottom: spacing.xs,
+              },
             ]}
           >
             Tín hiệu kỹ thuật đa mã
           </Text>
           {signals.map((sig, idx) => (
-            <TechnicalSignalCard
+            <View
               key={sig.symbol ?? idx}
-              data={sig}
-              onPress={() => {
-                if (sig.symbol) selectSymbol(sig.symbol);
-              }}
-            />
+              style={
+                idx < signals.length - 1
+                  ? [
+                      styles.listItemHairline,
+                      { borderBottomColor: tokens.borderSubtle },
+                    ]
+                  : undefined
+              }
+            >
+              <TechnicalSignalCard
+                data={sig}
+                variant="flat"
+                onPress={() => {
+                  if (sig.symbol) selectSymbol(sig.symbol);
+                }}
+              />
+            </View>
           ))}
-        </VStack>
+        </View>
 
-        {/* Financial Metrics (with Popover) & Financial Bar Chart & Fundamentals */}
-        <VStack className="gap-2.5">
+        {renderSectionDivider()}
+
+        {/* Section 5: Chỉ số tài chính */}
+        <View style={styles.sectionBlock}>
           <FinancialMetricsGrid
             metrics={financialMetrics}
             title={`Chỉ số tài chính · ${activeTicker.ticker}`}
             asOf="2026-12-14"
+            variant="flat"
             detailNotes={[
               {
                 id: 'pe',
@@ -726,130 +803,212 @@ export default function AnalysisAndSignalsTabScreen() {
               },
             ]}
           />
+        </View>
 
-          <HStack className="items-center justify-between pt-1">
-            <Text
-              style={[
-                typeScale.subtitle,
-                { color: tokens.textPrimary, fontWeight: '800' },
-              ]}
-            >
-              Kết quả kinh doanh
-            </Text>
-            <HStack className="gap-1.5">
-              {(
-                [
-                  { id: 'quarter', label: 'Theo Quý' },
-                  { id: 'annual', label: 'Theo Năm' },
-                ] as const
-              ).map((opt) => {
-                const active = finPeriodMode === opt.id;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    onPress={() => setFinPeriodMode(opt.id)}
-                    style={[
-                      styles.pillBtn,
-                      {
-                        backgroundColor: active
-                          ? tokens.brand
-                          : tokens.bgSurface,
-                        borderColor: active
-                          ? tokens.brand
-                          : tokens.borderSubtle,
-                      },
-                    ]}
-                  >
-                    <Text
+        {renderSectionDivider()}
+
+        {/* Section 6: Kết quả kinh doanh & Báo cáo tài chính */}
+        <View style={styles.sectionBlock}>
+          <VStack className="gap-3">
+            <HStack className="items-center justify-between">
+              <Text
+                style={[
+                  typeScale.subtitle,
+                  { color: tokens.textPrimary, fontWeight: '800' },
+                ]}
+              >
+                Kết quả kinh doanh
+              </Text>
+              <HStack className="gap-1.5">
+                {(
+                  [
+                    { id: 'quarter', label: 'Theo Quý' },
+                    { id: 'annual', label: 'Theo Năm' },
+                  ] as const
+                ).map((opt) => {
+                  const active = finPeriodMode === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => setFinPeriodMode(opt.id)}
                       style={[
-                        typeScale.micro,
+                        styles.pillBtn,
                         {
-                          color: active ? '#FFFFFF' : tokens.textSecondary,
-                          fontWeight: '700',
+                          backgroundColor: active
+                            ? tokens.brand
+                            : tokens.bgElevated,
+                          borderColor: active
+                            ? tokens.brand
+                            : tokens.borderSubtle,
                         },
                       ]}
                     >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          typeScale.micro,
+                          {
+                            color: active ? '#FFFFFF' : tokens.textSecondary,
+                            fontWeight: '700',
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </HStack>
             </HStack>
-          </HStack>
 
-          <FinancialBarChart
-            data={
-              finPeriodMode === 'quarter'
-                ? financialBars.quarterly
-                : financialBars.annual
-            }
-            title={`Doanh thu & LNST (${finPeriodMode === 'quarter' ? 'Quý' : 'Năm'})`}
-          />
+            <FinancialBarChart
+              data={
+                finPeriodMode === 'quarter'
+                  ? financialBars.quarterly
+                  : financialBars.annual
+              }
+              title={`Doanh thu & LNST (${finPeriodMode === 'quarter' ? 'Quý' : 'Năm'})`}
+              variant="flat"
+            />
 
-          <FundamentalScoreBadges badges={fundamentalBadges} />
+            <FundamentalScoreBadges badges={fundamentalBadges} />
 
-          <FundamentalsSummaryCard
-            periods={fundamentalPeriods}
-            periodType={finPeriodMode}
-            onChangePeriodType={setFinPeriodMode}
-          />
-        </VStack>
+            <View
+              style={[
+                styles.innerHairlineBlock,
+                { borderTopColor: tokens.borderSubtle },
+              ]}
+            >
+              <FundamentalsSummaryCard
+                periods={fundamentalPeriods}
+                periodType={finPeriodMode}
+                onChangePeriodType={setFinPeriodMode}
+                variant="flat"
+              />
+            </View>
+          </VStack>
+        </View>
 
-        {/* News, Corporate Action Calendar & Rights Issues */}
-        <VStack className="gap-2.5">
+        {renderSectionDivider()}
+
+        {/* Section 7: Tin tức & Lịch sự kiện */}
+        <View style={styles.sectionBlock}>
           <Text
             style={[
               typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800' },
+              {
+                color: tokens.textPrimary,
+                fontWeight: '800',
+                marginBottom: spacing.xs,
+              },
             ]}
           >
             Tin tức & Lịch sự kiện
           </Text>
 
-          {news.map((article) => (
-            <NewsTickerCard
+          {news.map((article, idx) => (
+            <View
               key={article.id}
-              article={article}
-              onPressSymbol={(sym) => selectSymbol(sym)}
-            />
+              style={
+                idx < news.length - 1
+                  ? [
+                      styles.listItemHairline,
+                      { borderBottomColor: tokens.borderSubtle },
+                    ]
+                  : undefined
+              }
+            >
+              <NewsTickerCard
+                article={article}
+                variant="flat"
+                onPressSymbol={(sym) => selectSymbol(sym)}
+              />
+            </View>
           ))}
 
-          <CorporateActionCalendar
-            events={corporateEvents}
-            monthLabel="Tháng 12/2026"
-            onSelectSymbol={(sym) => selectSymbol(sym)}
-          />
-
-          {MOCK_CORPORATE_ACTION_CARDS.map((ca) => (
-            <CorporateActionCard
-              key={ca.actionId}
-              item={ca}
-              onPressSymbol={(sym) => selectSymbol(sym)}
+          <View
+            style={[
+              styles.innerHairlineBlock,
+              { borderTopColor: tokens.borderSubtle, marginTop: spacing.xs },
+            ]}
+          >
+            <CorporateActionCalendar
+              events={corporateEvents}
+              monthLabel="Tháng 12/2026"
+              variant="flat"
+              onSelectSymbol={(sym) => selectSymbol(sym)}
             />
-          ))}
+          </View>
 
+          <View
+            style={[
+              styles.innerHairlineBlock,
+              { borderTopColor: tokens.borderSubtle, marginTop: spacing.sm },
+            ]}
+          >
+            {MOCK_CORPORATE_ACTION_CARDS.map((ca, idx) => (
+              <View
+                key={ca.actionId}
+                style={
+                  idx < MOCK_CORPORATE_ACTION_CARDS.length - 1
+                    ? [
+                        styles.listItemHairline,
+                        { borderBottomColor: tokens.borderSubtle },
+                      ]
+                    : undefined
+                }
+              >
+                <CorporateActionCard
+                  item={ca}
+                  variant="flat"
+                  onPressSymbol={(sym) => selectSymbol(sym)}
+                />
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {renderSectionDivider()}
+
+        {/* Section 8: Thực hiện quyền mua cổ phiếu */}
+        <View style={styles.sectionBlock}>
           <Text
             style={[
               typeScale.subtitle,
-              { color: tokens.textPrimary, fontWeight: '800', marginTop: 4 },
+              {
+                color: tokens.textPrimary,
+                fontWeight: '800',
+                marginBottom: spacing.xs,
+              },
             ]}
           >
             Thực hiện quyền mua cổ phiếu
           </Text>
-          {rightsIssues.map((ri) => (
-            <RightsIssueCard
+          {rightsIssues.map((ri, idx) => (
+            <View
               key={ri.id}
-              item={ri}
-              onConfirmRegister={(itemId, qty) => {
-                registerRightsIssue(itemId, qty);
-                showToast(
-                  'Đăng ký quyền mua thành công',
-                  `Đã xác nhận đăng ký ${qty.toLocaleString('en-US')} cổ phiếu phát hành thêm.`
-                );
-              }}
-            />
+              style={
+                idx < rightsIssues.length - 1
+                  ? [
+                      styles.listItemHairline,
+                      { borderBottomColor: tokens.borderSubtle },
+                    ]
+                  : undefined
+              }
+            >
+              <RightsIssueCard
+                item={ri}
+                variant="flat"
+                onConfirmRegister={(itemId, qty) => {
+                  registerRightsIssue(itemId, qty);
+                  showToast(
+                    'Đăng ký quyền mua thành công',
+                    `Đã xác nhận đăng ký ${qty.toLocaleString('en-US')} cổ phiếu phát hành thêm.`
+                  );
+                }}
+              />
+            </View>
           ))}
-        </VStack>
+        </View>
       </ScrollView>
 
       <PriceAlertBuilder
@@ -1074,7 +1233,7 @@ const styles = StyleSheet.create({
   topBar: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm + 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   symbolPill: {
     flex: 1,
@@ -1113,14 +1272,48 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   scrollContent: {
-    padding: spacing.lg,
-    gap: spacing.lg,
+    paddingHorizontal: 0,
+    paddingTop: 0,
     paddingBottom: spacing.xxxl,
   },
-  card: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: spacing.md + 2,
+  sectionBlock: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+  },
+  sectionDivider: {
+    width: '100%',
+    height: 8,
+  },
+  innerHairlineBlock: {
+    borderTopWidth: 1,
+    paddingTop: spacing.md,
+  },
+  listItemHairline: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  overviewMetricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    marginTop: 12,
+    paddingTop: 12,
+  },
+  overviewMetricCol: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    paddingHorizontal: 3,
+    gap: 2,
+  },
+  overviewMetricDivider: {
+    width: 1,
+    height: 26,
+  },
+  overviewMetricValue: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   pillBtn: {
     minHeight: touchTarget.minHeight,
