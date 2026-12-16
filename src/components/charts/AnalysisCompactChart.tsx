@@ -40,7 +40,7 @@ import {
 } from '../utils/format';
 import {
   DateRangePickerSheet,
-  formatYmdShortDisplay,
+  formatCustomRangeTriggerLabel,
 } from './DateRangePickerSheet';
 import {
   TradingChartCanvas,
@@ -429,21 +429,58 @@ export function AnalysisCompactChart({
   const handleApplyCustomRange = (range: CustomDateRange) => {
     setCustomDateRange(range);
     setRangeClampedNotice(null);
-    setRangeSheetOpen(false);
+
+    const fromMs = Date.parse(`${range.fromDate}T00:00:00Z`);
+    const toMs = Date.parse(`${range.toDate}T00:00:00Z`);
+    const daySpan =
+      Number.isFinite(fromMs) && Number.isFinite(toMs)
+        ? Math.round((toMs - fromMs) / 86_400_000) + 1
+        : 99;
+    const hasSpecificHours =
+      (Boolean(range.fromTime) && range.fromTime !== '00:00') ||
+      (Boolean(range.toTime) && range.toTime !== '23:59');
+
+    if (
+      (daySpan <= 5 || hasSpecificHours) &&
+      (displayTimeframe === '1D' || displayTimeframe === '1W')
+    ) {
+      onSelectTimeframe?.('15m');
+    }
+
     canvasRef.current?.sendCommand({
       type: 'SET_VISIBLE_RANGE',
       payload: {
         fromDate: range.fromDate,
         toDate: range.toDate,
+        fromTime: range.fromTime,
+        toTime: range.toTime,
+        fromDateTime: range.fromDateTime,
+        toDateTime: range.toDateTime,
         fitContent: false,
       },
     });
   };
 
+  useEffect(() => {
+    if (!customDateRange || normalizedBars.length === 0) return;
+    canvasRef.current?.sendCommand({
+      type: 'SET_VISIBLE_RANGE',
+      payload: {
+        fromDate: customDateRange.fromDate,
+        toDate: customDateRange.toDate,
+        fromTime: customDateRange.fromTime,
+        toTime: customDateRange.toTime,
+        fromDateTime: customDateRange.fromDateTime,
+        toDateTime: customDateRange.toDateTime,
+        fitContent: false,
+      },
+    });
+  }, [customDateRange, normalizedBars]);
+
   const handleResetRange = () => {
     setCustomDateRange(null);
     setRangeClampedNotice(null);
-    setRangeKey('3M');
+    setRangeKey('ALL');
     canvasRef.current?.sendCommand({
       type: 'SET_VISIBLE_RANGE',
       payload: { fitContent: true },
@@ -454,10 +491,12 @@ export function AnalysisCompactChart({
     const last = normalizedBars[normalizedBars.length - 1];
     if (!last) return new Date();
     if (typeof last.chartTime === 'number') {
-      return new Date(last.chartTime * 1000);
+      return new Date(Math.min(last.chartTime * 1000, Date.now()));
     }
-    const parsed = Date.parse(`${last.chartTime}T12:00:00+07:00`);
-    return Number.isFinite(parsed) ? new Date(parsed) : new Date();
+    const parsed = Date.parse(`${last.chartTime}T23:59:59+07:00`);
+    return Number.isFinite(parsed)
+      ? new Date(Math.min(parsed, Date.now()))
+      : new Date();
   }, [normalizedBars]);
 
   const handleCrosshairTime = useCallback(
@@ -518,7 +557,7 @@ export function AnalysisCompactChart({
         : marketColors.ref;
 
   const activeRangeLabel = customDateRange
-    ? `${formatYmdShortDisplay(customDateRange.fromDate)} - ${formatYmdShortDisplay(customDateRange.toDate)}`
+    ? formatCustomRangeTriggerLabel(customDateRange)
     : RANGE_OPTIONS.find((r) => r.id === rangeKey)?.label ?? '3 tháng';
 
   const hasOverlayLegend = activeIndicators.some((k) =>
@@ -542,6 +581,7 @@ export function AnalysisCompactChart({
       >
         <ScrollView
           horizontal
+          style={styles.tfScrollWrap}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tfScroll}
         >
@@ -600,6 +640,8 @@ export function AnalysisCompactChart({
               { color: tokens.textPrimary, fontWeight: '700' },
             ]}
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
             maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
           >
             {activeRangeLabel}
@@ -1092,17 +1134,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: 6,
     paddingBottom: spacing.xs + 2,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  tfScrollWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
   tfScroll: {
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   tfBtn: {
     minHeight: 30,
-    paddingHorizontal: 9,
+    paddingHorizontal: 6,
     borderRadius: radius.sm,
     borderWidth: 1,
     alignItems: 'center',
@@ -1111,9 +1157,11 @@ const styles = StyleSheet.create({
   rangeTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     minHeight: 30,
-    paddingHorizontal: 10,
+    maxWidth: 146,
+    flexShrink: 1,
+    paddingHorizontal: 8,
     borderRadius: radius.sm,
     borderWidth: 1,
   },

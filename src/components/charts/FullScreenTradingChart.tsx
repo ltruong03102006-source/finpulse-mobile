@@ -41,7 +41,7 @@ import {
 } from '../utils/format';
 import {
   DateRangePickerSheet,
-  formatYmdShortDisplay,
+  formatCustomRangeTriggerLabel,
 } from './DateRangePickerSheet';
 import { IndicatorPickerSheet } from './IndicatorPickerSheet';
 import { LeftDrawingSidebar } from './LeftDrawingSidebar';
@@ -476,16 +476,53 @@ export function FullScreenTradingChart({
   const handleApplyCustomDateRange = (range: CustomDateRange) => {
     setCustomDateRange(range);
     setRangeClampedNotice(null);
-    setRangeSheetOpen(false);
+
+    const fromMs = Date.parse(`${range.fromDate}T00:00:00Z`);
+    const toMs = Date.parse(`${range.toDate}T00:00:00Z`);
+    const daySpan =
+      Number.isFinite(fromMs) && Number.isFinite(toMs)
+        ? Math.round((toMs - fromMs) / 86_400_000) + 1
+        : 99;
+    const hasSpecificHours =
+      (Boolean(range.fromTime) && range.fromTime !== '00:00') ||
+      (Boolean(range.toTime) && range.toTime !== '23:59');
+
+    if (
+      (daySpan <= 5 || hasSpecificHours) &&
+      (displayTimeframe === 'D' || displayTimeframe === 'W')
+    ) {
+      onSelectTimeframe?.('15m');
+    }
+
     canvasRef.current?.sendCommand({
       type: 'SET_VISIBLE_RANGE',
       payload: {
         fromDate: range.fromDate,
         toDate: range.toDate,
+        fromTime: range.fromTime,
+        toTime: range.toTime,
+        fromDateTime: range.fromDateTime,
+        toDateTime: range.toDateTime,
         fitContent: false,
       },
     });
   };
+
+  useEffect(() => {
+    if (!customDateRange || normalizedBars.length === 0) return;
+    canvasRef.current?.sendCommand({
+      type: 'SET_VISIBLE_RANGE',
+      payload: {
+        fromDate: customDateRange.fromDate,
+        toDate: customDateRange.toDate,
+        fromTime: customDateRange.fromTime,
+        toTime: customDateRange.toTime,
+        fromDateTime: customDateRange.fromDateTime,
+        toDateTime: customDateRange.toDateTime,
+        fitContent: false,
+      },
+    });
+  }, [customDateRange, normalizedBars]);
 
   const handleResetDateRange = () => {
     setCustomDateRange(null);
@@ -501,10 +538,12 @@ export function FullScreenTradingChart({
     const last = normalizedBars[normalizedBars.length - 1];
     if (!last) return new Date();
     if (typeof last.chartTime === 'number') {
-      return new Date(last.chartTime * 1000);
+      return new Date(Math.min(last.chartTime * 1000, Date.now()));
     }
-    const parsed = Date.parse(`${last.chartTime}T12:00:00+07:00`);
-    return Number.isFinite(parsed) ? new Date(parsed) : new Date();
+    const parsed = Date.parse(`${last.chartTime}T23:59:59+07:00`);
+    return Number.isFinite(parsed)
+      ? new Date(Math.min(parsed, Date.now()))
+      : new Date();
   }, [normalizedBars]);
 
   const handleCrosshairTime = useCallback(
@@ -1120,7 +1159,7 @@ export function FullScreenTradingChart({
             maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
           >
             {customDateRange
-              ? `${formatYmdShortDisplay(customDateRange.fromDate)} - ${formatYmdShortDisplay(customDateRange.toDate)}`
+              ? formatCustomRangeTriggerLabel(customDateRange)
               : dateRangePreset === 'ALL'
                 ? 'Phạm vi Ngày'
                 : `Phạm vi: ${dateRangePreset}`}

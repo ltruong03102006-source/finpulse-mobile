@@ -1261,70 +1261,132 @@ function buildOfflineChartHtml(
           typeof cmd.payload.toDate === 'string'
         ) {
           if (!currentBars || currentBars.length === 0) return;
-          var fromSec = Date.parse(cmd.payload.fromDate + 'T00:00:00+07:00') / 1000;
-          var toSec = Date.parse(cmd.payload.toDate + 'T23:59:59+07:00') / 1000;
-          if (!isFinite(fromSec) || !isFinite(toSec)) return;
-          var toBarSeconds = function (t) {
-            if (typeof t === 'number') return t;
-            var ms = Date.parse(String(t) + 'T12:00:00+07:00');
-            return isFinite(ms) ? ms / 1000 : NaN;
+          var totalBars = currentBars.length;
+          var parseUtc7YmdHhmm = function (ymdStr, hhmmStr, isEnd) {
+            var m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(ymdStr || '').trim());
+            if (!m) return NaN;
+            var yr = Number(m[1]);
+            var mo = Number(m[2]) - 1;
+            var dy = Number(m[3]);
+            var tm = /^(\\d{1,2}):(\\d{2})$/.exec(String(hhmmStr || '').trim());
+            var hr = tm ? Number(tm[1]) : (isEnd ? 23 : 0);
+            var mn = tm ? Number(tm[2]) : (isEnd ? 59 : 0);
+            var sc = isEnd ? 59 : 0;
+            return Math.floor(Date.UTC(yr, mo, dy, hr - 7, mn, sc) / 1000);
           };
-          var firstSec = toBarSeconds(currentBars[0].time);
-          var lastSec = toBarSeconds(currentBars[currentBars.length - 1].time);
-          if (toSec < firstSec) {
-            chart.timeScale().setVisibleLogicalRange({
-              from: 0,
-              to: Math.min(currentBars.length - 1, 12),
-            });
+          var fromTimeStr =
+            typeof cmd.payload.fromTime === 'string' && cmd.payload.fromTime
+              ? cmd.payload.fromTime
+              : '00:00';
+          var toTimeStr =
+            typeof cmd.payload.toTime === 'string' && cmd.payload.toTime
+              ? cmd.payload.toTime
+              : '23:59';
+          var fromSec = parseUtc7YmdHhmm(cmd.payload.fromDate, fromTimeStr, false);
+          if (!isFinite(fromSec) && cmd.payload.fromDateTime) {
+            fromSec = Date.parse(cmd.payload.fromDateTime) / 1000;
+          }
+          var toSec = parseUtc7YmdHhmm(cmd.payload.toDate, toTimeStr, true);
+          if (!isFinite(toSec) && cmd.payload.toDateTime) {
+            toSec = Date.parse(cmd.payload.toDateTime) / 1000;
+          }
+          if (!isFinite(fromSec) || !isFinite(toSec)) {
+            chart.timeScale().fitContent();
+            return;
+          }
+          var toBarStartSec = function (t) {
+            if (typeof t === 'number') return t;
+            var parsed = parseUtc7YmdHhmm(t, '00:00', false);
+            if (isFinite(parsed)) return parsed;
+            var ms = Date.parse(String(t));
+            return isFinite(ms) ? Math.floor(ms / 1000) : NaN;
+          };
+          var toBarEndSec = function (t) {
+            if (typeof t === 'number') return t;
+            var parsed = parseUtc7YmdHhmm(t, '23:59', true);
+            if (isFinite(parsed)) return parsed;
+            var ms = Date.parse(String(t));
+            return isFinite(ms) ? Math.floor(ms / 1000) : NaN;
+          };
+          var firstSec = toBarStartSec(currentBars[0].time);
+          var lastSec = toBarEndSec(currentBars[totalBars - 1].time);
+
+          var applySafeIndexRange = function (startIdx, endIdx) {
+            var sIdx = Math.max(0, Math.min(totalBars - 1, startIdx));
+            var eIdx = Math.max(sIdx, Math.min(totalBars - 1, endIdx));
+            if (eIdx - sIdx + 1 < Math.min(totalBars, 12)) {
+              sIdx = Math.max(0, eIdx - 14);
+              if (eIdx - sIdx + 1 < Math.min(totalBars, 12)) {
+                eIdx = Math.min(totalBars - 1, sIdx + 14);
+              }
+            }
+            if (totalBars <= 2 || eIdx - sIdx < 2) {
+              chart.timeScale().fitContent();
+              return;
+            }
+            try {
+              chart.timeScale().setVisibleRange({
+                from: currentBars[sIdx].time,
+                to: currentBars[eIdx].time,
+              });
+              var vr = chart.timeScale().getVisibleLogicalRange
+                ? chart.timeScale().getVisibleLogicalRange()
+                : null;
+              if (!vr || !isFinite(vr.from) || !isFinite(vr.to) || (vr.to - vr.from) < 1.5) {
+                chart.timeScale().setVisibleLogicalRange({
+                  from: Math.max(-0.5, sIdx - 0.5),
+                  to: Math.min(totalBars + 2, eIdx + 1.5),
+                });
+              }
+            } catch (e) {
+              try {
+                chart.timeScale().setVisibleLogicalRange({
+                  from: Math.max(-0.5, sIdx - 0.5),
+                  to: Math.min(totalBars + 2, eIdx + 1.5),
+                });
+              } catch (e2) {
+                chart.timeScale().fitContent();
+              }
+            }
+          };
+
+          if (!isFinite(firstSec) || !isFinite(lastSec)) {
+            chart.timeScale().fitContent();
+          } else if (toSec < firstSec) {
+            applySafeIndexRange(0, Math.min(totalBars - 1, 14));
             postOut({
               type: 'RANGE_CLAMPED',
-              message: 'Khoảng ngày sớm hơn dữ liệu nến, đã tự co về vùng đầu dữ liệu.',
+              message: 'Khoảng thời gian sớm hơn dữ liệu nến, đã tự co về vùng đầu.',
             });
           } else if (fromSec > lastSec) {
-            chart.timeScale().setVisibleLogicalRange({
-              from: Math.max(0, currentBars.length - 12),
-              to: currentBars.length + 2,
-            });
+            applySafeIndexRange(Math.max(0, totalBars - 15), totalBars - 1);
             postOut({
               type: 'RANGE_CLAMPED',
-              message: 'Khoảng ngày muộn hơn nến mới nhất, đã tự co về vùng dữ liệu cuối.',
+              message: 'Khoảng thời gian muộn hơn nến mới nhất, đã co về cuối dữ liệu.',
             });
           } else {
-            var fromIdx = 0;
-            var toIdx = currentBars.length - 1;
-            for (var bi = 0; bi < currentBars.length; bi++) {
-              var bSec = toBarSeconds(currentBars[bi].time);
-              if (bSec >= fromSec) {
+            var fromIdx = -1;
+            var toIdx = -1;
+            for (var bi = 0; bi < totalBars; bi++) {
+              if (toBarEndSec(currentBars[bi].time) >= fromSec) {
                 fromIdx = bi;
                 break;
               }
             }
-            for (var bj = currentBars.length - 1; bj >= 0; bj--) {
-              var bSecEnd = toBarSeconds(currentBars[bj].time);
-              if (bSecEnd <= toSec) {
+            for (var bj = totalBars - 1; bj >= 0; bj--) {
+              if (toBarStartSec(currentBars[bj].time) <= toSec) {
                 toIdx = bj;
                 break;
               }
             }
-            if (toIdx - fromIdx >= 1) {
-              try {
-                chart.timeScale().setVisibleRange({
-                  from: currentBars[fromIdx].time,
-                  to: currentBars[toIdx].time,
-                });
-              } catch (e) {
-                chart.timeScale().setVisibleLogicalRange({
-                  from: fromIdx,
-                  to: toIdx + 1,
-                });
-              }
-            } else {
-              var center = Math.max(0, Math.min(currentBars.length - 1, fromIdx));
-              chart.timeScale().setVisibleLogicalRange({
-                from: Math.max(0, center - 3),
-                to: Math.min(currentBars.length + 1, center + 4),
-              });
+            if (fromIdx < 0) fromIdx = 0;
+            if (toIdx < 0) toIdx = totalBars - 1;
+            if (toIdx < fromIdx) {
+              var midIdx = Math.max(0, Math.min(totalBars - 1, fromIdx));
+              fromIdx = Math.max(0, midIdx - 12);
+              toIdx = Math.min(totalBars - 1, midIdx + 2);
             }
+            applySafeIndexRange(fromIdx, toIdx);
             if (fromSec < firstSec || toSec > lastSec) {
               postOut({
                 type: 'RANGE_CLAMPED',
