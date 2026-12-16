@@ -94,7 +94,7 @@ Tài liệu tổng hợp **100% các component, primitive UI, theme và utility*
 
 | Component | File | Callback / Props chính | Hành vi chi tiết |
 | :--- | :--- | :--- | :--- |
-| `PortfolioHeroCard` | [PortfolioHeroCard.tsx](./portfolio/PortfolioHeroCard.tsx) | `summary`, `hideBalance`, `performancePoints`, `showChartSlot`, `onTogglePrivacy` | Thẻ tổng tài sản NAV, nút ẩn/hiện số dư, P&L ngày/tạm tính, thanh tỷ lệ Cổ phiếu–Tiền mặt và slot đồ thị hiệu suất `LineAreaChart`. |
+| `PortfolioHeroCard` | [PortfolioHeroCard.tsx](./portfolio/PortfolioHeroCard.tsx) | `summary`, `hideBalance`, `performancePoints`, `showChartSlot`, `onTogglePrivacy`, `onPressSubAccount` | Thẻ tổng tài sản NAV (nhãn tiểu khoản có thể bấm để đổi nhanh nếu truyền `onPressSubAccount`), nút ẩn/hiện số dư, P&L ngày/tạm tính, thanh tỷ lệ Cổ phiếu–Tiền mặt và slot đồ thị hiệu suất `LineAreaChart`. |
 | `PositionRowCard` | [PositionRowCard.tsx](./portfolio/PositionRowCard.tsx) | `position`, `onPress` | Thẻ vị thế nắm giữ bọc `React.memo`: hiển thị Tổng / Khả dụng / Chờ về `T+1` & `T+2`, giá vốn vs giá thị trường và lãi/lỗ tạm tính. |
 | `LinkedBankManager` | [LinkedBankManager.tsx](./portfolio/LinkedBankManager.tsx) | `accounts`, `onSetDefault`, `onAddAccount`, `onDeleteAccount` | Quản lý ngân hàng liên kết: chọn mặc định bằng `Radio`, thêm mới bằng `Actionsheet` và xác nhận xóa qua `AlertDialog`. |
 | `CashAdvancePanel` | [CashAdvancePanel.tsx](./portfolio/CashAdvancePanel.tsx) | `eligibleAmount`, `advanceDays`, `feeRatePercent`, `onConfirmAdvance` | Tính toán và xác nhận ứng trước tiền bán chứng khoán bằng `Slider`, `Input` và các nút `%` nhanh. |
@@ -152,7 +152,7 @@ Tất cả module native đều nạp động qua `try { require(...) } catch {}
 
 | Component | File | Callback / Props chính | Hành vi chi tiết |
 | :--- | :--- | :--- | :--- |
-| `SubAccountSwitcher` | [SubAccountSwitcher.tsx](./shell/SubAccountSwitcher.tsx) | `accounts`, `selectedId`, `onSelect` | Bộ chuyển đổi tiểu khoản (`01` Thường / `06` Margin / `08` Phái sinh) dựng từ Gluestack `Select`. |
+| `SubAccountSwitcher` + `SubAccountPickerSheet` | [SubAccountSwitcher.tsx](./shell/SubAccountSwitcher.tsx) | `accounts`, `selectedId`, `variant` (`row \| pill`), `trailIcon`, `onSelect` | Nút chọn tiểu khoản chuẩn hóa (`Tiểu khoản 01` + badge `Thường`/`Ký quỹ`/`Phái sinh`, không lặp chữ) mở `SubAccountPickerSheet` dùng `ModalBottomSheet` có mô tả ngắn, NAV và dấu tick mục đang chọn. |
 | `SessionStatusBanner` | [SessionStatusBanner.tsx](./shell/SessionStatusBanner.tsx) | `phase`, `variant` (`compact \| banner`), `message`, `onRetry` | Hiển thị trạng thái phiên sàn VN (`PRE`/`ATO`/`CONTINUOUS`/`BREAK`/`ATC`/`CLOSED`/`OFFLINE`/`RECONNECTING`). |
 | `GlobalSearchModal` | [GlobalSearchModal.tsx](./shell/GlobalSearchModal.tsx) | `visible`, `query`, `results`, `recentItems`, `onChangeQuery`, `onSelectItem`, `onClearRecent`, `onClose` | Bottom sheet tìm kiếm nhanh (dùng `ModalBottomSheet`) mã cổ phiếu, lối tắt tính năng và lịch sử tìm kiếm gần đây. |
 | `NotificationCenter` | [NotificationCenter.tsx](./shell/NotificationCenter.tsx) | `items`, `onPressItem`, `onMarkAllRead` | Trung tâm thông báo phân 4 nhóm (*Khớp lệnh*, *Biến động tiền*, *Cảnh báo giá*, *Sự kiện*) và đánh dấu đã đọc tất cả. |

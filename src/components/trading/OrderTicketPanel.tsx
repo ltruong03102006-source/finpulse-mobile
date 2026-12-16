@@ -206,6 +206,7 @@ export function OrderTicketPanel({
             accounts={subAccounts}
             selectedId={selectedSubAccountId}
             onSelect={onSelectSubAccount}
+            variant="pill"
           />
         ) : null}
 

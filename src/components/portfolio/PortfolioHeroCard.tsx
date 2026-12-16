@@ -1,4 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react-native';
+import { ChevronDown, Eye, EyeOff } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -38,6 +38,7 @@ export interface PortfolioHeroCardProps {
   navPeriod?: NavTimeframeKey;
   onChangeNavPeriod?: (period: NavTimeframeKey) => void;
   showChartSlot?: boolean;
+  onPressSubAccount?: () => void;
 }
 
 const NAV_PERIODS: NavTimeframeKey[] = ['1T', '3T', '6T', '1N'];
@@ -56,6 +57,7 @@ export function PortfolioHeroCard({
   navPeriod: controlledPeriod,
   onChangeNavPeriod,
   showChartSlot = true,
+  onPressSubAccount,
 }: PortfolioHeroCardProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
@@ -104,15 +106,40 @@ export function PortfolioHeroCard({
       <VStack className="gap-3">
         <HStack className="items-center justify-between gap-2">
           <VStack className="gap-0.5 flex-1">
-            <Text
-              style={[
-                typeScale.caption,
-                { color: tokens.textMuted, fontWeight: '700' },
-              ]}
-              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-            >
-              {`TỔNG TÀI SẢN RÒNG (NAV) · ${summary.subAccountCode}`}
-            </Text>
+            {onPressSubAccount ? (
+              <Pressable
+                onPress={onPressSubAccount}
+                hitSlop={8}
+                style={({ pressed }) => [
+                  styles.subAccountInlineTrigger,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Đổi tiểu khoản, đang chọn ${summary.subAccountCode}`}
+              >
+                <Text
+                  style={[
+                    typeScale.caption,
+                    { color: tokens.textMuted, fontWeight: '700', flexShrink: 1 },
+                  ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                >
+                  {`TỔNG TÀI SẢN RÒNG (NAV) · ${summary.subAccountCode}`}
+                </Text>
+                <ChevronDown size={14} color={tokens.brand} />
+              </Pressable>
+            ) : (
+              <Text
+                style={[
+                  typeScale.caption,
+                  { color: tokens.textMuted, fontWeight: '700' },
+                ]}
+                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+              >
+                {`TỔNG TÀI SẢN RÒNG (NAV) · ${summary.subAccountCode}`}
+              </Text>
+            )}
             <Text
               style={[
                 typeScale.display,
@@ -371,6 +398,12 @@ export function PortfolioHeroCard({
 }
 
 const styles = StyleSheet.create({
+  subAccountInlineTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+  },
   eyeBtn: {
     minWidth: touchTarget.minWidth,
     minHeight: touchTarget.minHeight,
