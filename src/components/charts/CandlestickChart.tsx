@@ -1,20 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import {
-  LayoutChangeEvent,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
-import Svg, {
-  Circle,
-  Defs,
-  Line,
-  LinearGradient,
-  Path,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import { PencilRuler } from 'lucide-react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+
+import { Badge, BadgeText } from '../ui/badge';
 
 import { Card } from '../ui/card';
 import { HStack } from '../ui/hstack';
@@ -35,246 +23,338 @@ import {
   formatDateVi,
   formatStockPrice,
 } from '../utils/format';
+import { DrawingToolbar } from './DrawingToolbar';
+import { TradingChartCanvas } from './TradingChartCanvas';
+import type {
+  CandlestickChartProps,
+  ChartDrawingItem,
+  ChartDrawingTool,
+  ChartIndicatorsPayload,
+  ChartMarkerItem,
+  ChartRenderMode,
+  ChartThemePalette,
+  NormalizedChartBar,
+  NormalizedChartMarker,
+} from './chartTypes';
+import {
+  calculateBollingerBands,
+  calculateEMA,
+  calculateMACD,
+  calculateRSI,
+  calculateSMA,
+} from './indicatorMath';
 
-export type { CandleDatum, TechnicalIndicatorKey };
+export type {
+  CandleDatum,
+  CandlestickChartProps,
+  ChartDrawingItem,
+  ChartDrawingTool,
+  ChartMarkerItem,
+  ChartRenderMode,
+  TechnicalIndicatorKey,
+};
 
-export interface CandlestickChartProps {
-  bars: CandleDatum[];
-  initialMode?: 'candle' | 'line';
-  height?: number;
-  activeIndicators?: TechnicalIndicatorKey[];
-  preferWebView?: boolean;
-  variant?: 'card' | 'flat';
-  onSelectCandle?: (candle: CandleDatum, index: number) => void;
-}
-
-let cachedWebViewModule: React.ComponentType<any> | null | undefined;
-
-function getOptionalWebView(): React.ComponentType<any> | null {
-  if (Platform.OS === 'web') return null;
-  if (cachedWebViewModule !== undefined) return cachedWebViewModule;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    cachedWebViewModule = require('react-native-webview')?.WebView ?? null;
-  } catch {
-    cachedWebViewModule = null;
+function parseChartTime(rawTime: string, fallbackIndex: number): string | number {
+  const trimmed = rawTime.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
   }
-  return cachedWebViewModule ?? null;
+  const parsedMs = Date.parse(trimmed);
+  if (Number.isFinite(parsedMs)) {
+    return Math.floor(parsedMs / 1000);
+  }
+  const dayOffset = String((fallbackIndex % 28) + 1).padStart(2, '0');
+  return `2026-01-${dayOffset}`;
 }
 
-function computeSmaSeries(values: number[], period: number): Array<number | null> {
-  return values.map((_, idx) => {
-    if (idx < period - 1) return null;
-    let sum = 0;
-    for (let j = idx - period + 1; j <= idx; j++) sum += values[j];
-    return sum / period;
+function toChartTimeSortKey(time: string | number): number {
+  if (typeof time === 'number') return time;
+  const ms = Date.parse(time);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
+function normalizeBarsForLightweight(bars: CandleDatum[]): NormalizedChartBar[] {
+  const valid = bars.filter(
+    (b) =>
+      Number.isFinite(b.open) &&
+      Number.isFinite(b.high) &&
+      Number.isFinite(b.low) &&
+      Number.isFinite(b.close)
+  );
+
+  const dedupedMap = new Map<string | number, NormalizedChartBar>();
+  valid.forEach((raw, idx) => {
+    const chartTime = parseChartTime(raw.time, idx);
+    dedupedMap.set(chartTime, {
+      index: idx,
+      raw,
+      chartTime,
+      open: raw.open,
+      high: raw.high,
+      low: raw.low,
+      close: raw.close,
+      volume: Number.isFinite(raw.volume) ? raw.volume : 0,
+    });
   });
+
+  const sorted = Array.from(dedupedMap.values()).sort(
+    (a, b) => toChartTimeSortKey(a.chartTime) - toChartTimeSortKey(b.chartTime)
+  );
+
+  return sorted.map((item, idx) => ({ ...item, index: idx }));
 }
 
-function computeEmaSeries(values: number[], period: number): Array<number | null> {
-  const k = 2 / (period + 1);
-  const out: Array<number | null> = [];
-  let prev: number | null = null;
-  for (let i = 0; i < values.length; i++) {
-    if (i < period - 1) {
-      out.push(null);
-      continue;
+function formatCrosshairTimestamp(rawTime: string): string {
+  const trimmed = rawTime.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatDateVi(trimmed, '--');
+  }
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) {
+    return formatDateVi(trimmed, trimmed);
+  }
+  try {
+    return new Intl.DateTimeFormat('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(ms));
+  } catch {
+    return formatDateVi(trimmed, '--');
+  }
+}
+
+function mapLineSeries(
+  bars: NormalizedChartBar[],
+  values: Array<number | null>
+): Array<{ time: string | number; value: number }> {
+  const out: Array<{ time: string | number; value: number }> = [];
+  for (let i = 0; i < bars.length; i++) {
+    const v = values[i];
+    if (v !== null && Number.isFinite(v)) {
+      out.push({ time: bars[i].chartTime, value: v });
     }
-    if (prev === null) {
-      let sum = 0;
-      for (let j = i - period + 1; j <= i; j++) sum += values[j];
-      prev = sum / period;
-    } else {
-      prev = values[i] * k + prev * (1 - k);
-    }
-    out.push(prev);
   }
   return out;
 }
 
-function buildLightweightChartsHtml(params: {
-  bars: CandleDatum[];
-  mode: 'candle' | 'line';
-  bgColor: string;
-  textColor: string;
-  gridColor: string;
-  upColor: string;
-  downColor: string;
-  brandColor: string;
-  showMa: boolean;
-  showEma: boolean;
-}): string {
-  const payload = JSON.stringify({
-    bars: params.bars.map((b, idx) => ({
-      time: b.time.slice(0, 10) || `2026-01-${String(idx + 1).padStart(2, '0')}`,
-      open: b.open,
-      high: b.high,
-      low: b.low,
-      close: b.close,
-      volume: b.volume,
-    })),
-    mode: params.mode,
-    bgColor: params.bgColor,
-    textColor: params.textColor,
-    gridColor: params.gridColor,
-    upColor: params.upColor,
-    downColor: params.downColor,
-    brandColor: params.brandColor,
-    showMa: params.showMa,
-    showEma: params.showEma,
-  });
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<style>
-  html,body,#chart{margin:0;padding:0;width:100%;height:100%;background:${params.bgColor};overflow:hidden;font-family:sans-serif;}
-</style>
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-</head>
-<body>
-<div id="chart"></div>
-<script>
-(function(){
-  try {
-    if (!window.LightweightCharts) {
-      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({type:'FALLBACK'}));
-      return;
-    }
-    var cfg = ${payload};
-    var el = document.getElementById('chart');
-    var chart = LightweightCharts.createChart(el, {
-      layout: { background: { color: cfg.bgColor }, textColor: cfg.textColor },
-      grid: { vertLines: { color: cfg.gridColor }, horzLines: { color: cfg.gridColor } },
-      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-      rightPriceScale: { borderColor: cfg.gridColor },
-      timeScale: { borderColor: cfg.gridColor, timeVisible: true },
-    });
-    if (cfg.mode === 'line') {
-      var area = chart.addAreaSeries({
-        lineColor: cfg.brandColor,
-        topColor: cfg.brandColor + '55',
-        bottomColor: cfg.brandColor + '05',
-        lineWidth: 2
-      });
-      area.setData(cfg.bars.map(function(b){ return { time: b.time, value: b.close }; }));
-    } else {
-      var candles = chart.addCandlestickSeries({
-        upColor: cfg.upColor,
-        downColor: cfg.downColor,
-        borderUpColor: cfg.upColor,
-        borderDownColor: cfg.downColor,
-        wickUpColor: cfg.upColor,
-        wickDownColor: cfg.downColor
-      });
-      candles.setData(cfg.bars);
-    }
-    var vol = chart.addHistogramSeries({
-      priceFormat: { type: 'volume' },
-      priceScaleId: '',
-      scaleMargins: { top: 0.78, bottom: 0 }
-    });
-    vol.setData(cfg.bars.map(function(b){
-      return { time: b.time, value: b.volume, color: b.close >= b.open ? cfg.upColor + '66' : cfg.downColor + '66' };
-    }));
-    chart.subscribeCrosshairMove(function(param){
-      if (!param || !param.time) return;
-      var idx = cfg.bars.findIndex(function(b){ return b.time === param.time; });
-      if (idx >= 0 && window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SELECT', index: idx }));
-      }
-    });
-    chart.timeScale().fitContent();
-    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({type:'READY'}));
-  } catch (e) {
-    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({type:'FALLBACK'}));
-  }
-})();
-</script>
-</body>
-</html>`;
+function formatSignedDecimal(val: number | null | undefined): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return '--';
+  const rounded = Math.round(val);
+  return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString('en-US')}`;
 }
 
 /**
- * Candlestick & Volume chart combining TradingView Lightweight Charts (WebView on native)
- * with an interactive SVG fallback (always used on Web, offline, or <=1 candle).
+ * Interactive TradingView Lightweight Charts component supporting Candlestick+Volume,
+ * Area+Reference, live SMA/EMA/Bollinger overlays, multi-pane RSI/MACD, and BUY/SELL markers.
  */
 export function CandlestickChart({
   bars,
   initialMode = 'candle',
+  mode: controlledMode,
+  onModeChange,
+  showModeToggle = true,
+  referencePrice,
   height = 240,
   activeIndicators = [],
-  preferWebView = false,
+  markers = [],
+  drawings: controlledDrawings,
+  onDrawingsChange,
   variant = 'card',
   onSelectCandle,
 }: CandlestickChartProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
 
-  const [mode, setMode] = useState<'candle' | 'line'>(initialMode);
-  const [width, setWidth] = useState(320);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [webViewFailed, setWebViewFailed] = useState(false);
+  const [internalMode, setInternalMode] = useState<ChartRenderMode>(initialMode);
+  const [crosshairIndex, setCrosshairIndex] = useState<number | null>(null);
+  const [canvasError, setCanvasError] = useState<string | null>(null);
 
-  const validBars = useMemo(
-    () =>
-      bars.filter(
-        (b) =>
-          Number.isFinite(b.open) &&
-          Number.isFinite(b.high) &&
-          Number.isFinite(b.low) &&
-          Number.isFinite(b.close)
-      ),
+  const [drawingToolbarOpen, setDrawingToolbarOpen] = useState(false);
+  const [activeDrawingTool, setActiveDrawingTool] =
+    useState<ChartDrawingTool>('NONE');
+  const [draftStep, setDraftStep] = useState<0 | 1>(0);
+  const [internalDrawings, setInternalDrawings] = useState<ChartDrawingItem[]>(
+    []
+  );
+
+  const resolvedDrawings = controlledDrawings ?? internalDrawings;
+
+  const updateDrawings = useCallback(
+    (next: ChartDrawingItem[]) => {
+      if (controlledDrawings === undefined) {
+        setInternalDrawings(next);
+      }
+      onDrawingsChange?.(next);
+    },
+    [controlledDrawings, onDrawingsChange]
+  );
+
+  const handleToggleDrawingToolbar = () => {
+    setDrawingToolbarOpen((prev) => {
+      const next = !prev;
+      if (!next) {
+        setActiveDrawingTool('NONE');
+        setDraftStep(0);
+      }
+      return next;
+    });
+  };
+
+  const handleUndoDrawing = () => {
+    if (resolvedDrawings.length === 0) return;
+    updateDrawings(resolvedDrawings.slice(0, -1));
+  };
+
+  const handleClearDrawings = () => {
+    if (resolvedDrawings.length === 0) return;
+    updateDrawings([]);
+  };
+
+  const activeMode = controlledMode ?? internalMode;
+
+  const handleChangeMode = (nextMode: ChartRenderMode) => {
+    if (controlledMode === undefined) {
+      setInternalMode(nextMode);
+    }
+    onModeChange?.(nextMode);
+  };
+
+  const normalizedBars = useMemo(
+    () => normalizeBarsForLightweight(bars),
     [bars]
   );
 
-  const closes = useMemo(() => validBars.map((b) => b.close), [validBars]);
-  const ma20 = useMemo(() => computeSmaSeries(closes, 20), [closes]);
-  const ema12 = useMemo(() => computeEmaSeries(closes, 12), [closes]);
-
-  const WebViewModule = getOptionalWebView();
-
-  const useWebView =
-    preferWebView &&
-    Platform.OS !== 'web' &&
-    Boolean(WebViewModule) &&
-    !webViewFailed &&
-    validBars.length > 1;
-
-  const htmlSource = useMemo(() => {
-    if (!useWebView) return '';
-    return buildLightweightChartsHtml({
-      bars: validBars,
-      mode,
-      bgColor: tokens.bgSurface,
-      textColor: tokens.textSecondary,
-      gridColor: tokens.borderSubtle,
-      upColor: marketColors.up,
-      downColor: marketColors.down,
-      brandColor: tokens.brand,
-      showMa: activeIndicators.includes('MA'),
-      showEma: activeIndicators.includes('EMA'),
+  const timeToIndexMap = useMemo(() => {
+    const map = new Map<string | number, number>();
+    normalizedBars.forEach((b, idx) => {
+      map.set(b.chartTime, idx);
     });
-  }, [
-    useWebView,
-    validBars,
-    mode,
-    tokens.bgSurface,
-    tokens.textSecondary,
-    tokens.borderSubtle,
-    tokens.brand,
-    marketColors.up,
-    marketColors.down,
-    activeIndicators,
-  ]);
+    return map;
+  }, [normalizedBars]);
 
-  const handleLayout = (e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width;
-    if (w > 0) setWidth(w);
-  };
+  const indicatorSeries = useMemo(() => {
+    const sma20 = calculateSMA(normalizedBars, 20);
+    const ema12 = calculateEMA(normalizedBars, 12);
+    const ema26 = calculateEMA(normalizedBars, 26);
+    const boll = calculateBollingerBands(normalizedBars, 20, 2);
+    const rsi14 = calculateRSI(normalizedBars, 14);
+    const macd = calculateMACD(normalizedBars, 12, 26, 9);
+    return { sma20, ema12, ema26, boll, rsi14, macd };
+  }, [normalizedBars]);
 
-  if (validBars.length === 0) {
+  const indicatorsPayload = useMemo<ChartIndicatorsPayload>(() => {
+    const payload: ChartIndicatorsPayload = {
+      activeIndicators,
+    };
+
+    if (activeIndicators.includes('MA')) {
+      payload.sma20 = mapLineSeries(normalizedBars, indicatorSeries.sma20);
+    }
+    if (activeIndicators.includes('EMA')) {
+      payload.ema12 = mapLineSeries(normalizedBars, indicatorSeries.ema12);
+      payload.ema26 = mapLineSeries(normalizedBars, indicatorSeries.ema26);
+    }
+    if (activeIndicators.includes('BOLL')) {
+      payload.boll = {
+        upper: mapLineSeries(normalizedBars, indicatorSeries.boll.upper),
+        middle: mapLineSeries(normalizedBars, indicatorSeries.boll.middle),
+        lower: mapLineSeries(normalizedBars, indicatorSeries.boll.lower),
+      };
+    }
+    if (activeIndicators.includes('RSI')) {
+      payload.rsi14 = mapLineSeries(normalizedBars, indicatorSeries.rsi14);
+    }
+    if (activeIndicators.includes('MACD')) {
+      const histPoints: Array<{
+        time: string | number;
+        value: number;
+        isPositive: boolean;
+      }> = [];
+      for (let i = 0; i < normalizedBars.length; i++) {
+        const h = indicatorSeries.macd.histogram[i];
+        if (h !== null && Number.isFinite(h)) {
+          histPoints.push({
+            time: normalizedBars[i].chartTime,
+            value: h,
+            isPositive: h >= 0,
+          });
+        }
+      }
+      payload.macd = {
+        macdLine: mapLineSeries(normalizedBars, indicatorSeries.macd.macdLine),
+        signalLine: mapLineSeries(
+          normalizedBars,
+          indicatorSeries.macd.signalLine
+        ),
+        histogram: histPoints,
+      };
+    }
+
+    return payload;
+  }, [activeIndicators, normalizedBars, indicatorSeries]);
+
+  const normalizedMarkers = useMemo<NormalizedChartMarker[]>(() => {
+    if (!Array.isArray(markers) || markers.length === 0) {
+      return [];
+    }
+    return markers
+      .map((m, idx) => ({
+        time: parseChartTime(m.time, idx),
+        side: m.side,
+        text: m.text,
+      }))
+      .sort(
+        (a, b) => toChartTimeSortKey(a.time) - toChartTimeSortKey(b.time)
+      );
+  }, [markers]);
+
+  const handleCrosshairTimeChange = useCallback(
+    (time: string | number | null) => {
+      if (time === null) {
+        setCrosshairIndex(null);
+        return;
+      }
+      const idx = timeToIndexMap.get(time);
+      if (idx !== undefined && normalizedBars[idx]) {
+        setCrosshairIndex(idx);
+        onSelectCandle?.(normalizedBars[idx].raw, idx);
+      }
+    },
+    [timeToIndexMap, normalizedBars, onSelectCandle]
+  );
+
+  const chartTheme = useMemo<ChartThemePalette>(
+    () => ({
+      mode: tokens.mode,
+      bg: tokens.bgSurface,
+      text: tokens.textPrimary,
+      textMuted: tokens.textMuted,
+      grid: tokens.borderSubtle,
+      border: tokens.borderSubtle,
+      up: marketColors.up,
+      down: marketColors.down,
+      ref: marketColors.ref,
+      brand: tokens.brand,
+    }),
+    [
+      tokens.mode,
+      tokens.bgSurface,
+      tokens.textPrimary,
+      tokens.textMuted,
+      tokens.borderSubtle,
+      tokens.brand,
+      marketColors.up,
+      marketColors.down,
+      marketColors.ref,
+    ]
+  );
+
+  if (normalizedBars.length === 0) {
     return (
       <StateEmptyError
         mode="empty"
@@ -285,87 +365,55 @@ export function CandlestickChart({
   }
 
   const activeIdx =
-    selectedIndex !== null && selectedIndex < validBars.length
-      ? selectedIndex
-      : validBars.length - 1;
-  const activeBar = validBars[activeIdx];
+    crosshairIndex !== null && crosshairIndex < normalizedBars.length
+      ? crosshairIndex
+      : normalizedBars.length - 1;
+  const activeBar = normalizedBars[activeIdx];
 
-  const chartAreaH = Math.max(140, height - 48);
-  const volumeH = 44;
-  const padTop = 10;
-  const padBottom = 6;
-  const drawableH = chartAreaH - padTop - padBottom;
+  const minPrice = Math.min(...normalizedBars.map((b) => b.low));
+  const maxPrice = Math.max(...normalizedBars.map((b) => b.high));
+  const resolvedRefPrice =
+    typeof referencePrice === 'number' && Number.isFinite(referencePrice)
+      ? referencePrice
+      : normalizedBars[0]?.open ?? null;
 
-  const minPrice = Math.min(...validBars.map((b) => b.low));
-  const maxPrice = Math.max(...validBars.map((b) => b.high));
-  const span = Math.max(maxPrice - minPrice, 1);
-  const maxVol = Math.max(...validBars.map((b) => b.volume), 1);
+  const showMa = activeIndicators.includes('MA');
+  const showEma = activeIndicators.includes('EMA');
+  const showBoll = activeIndicators.includes('BOLL');
+  const showRsi = activeIndicators.includes('RSI');
+  const showMacd = activeIndicators.includes('MACD');
 
-  const stepX = width / Math.max(validBars.length, 1);
-  const candleWidth =
-    validBars.length <= 3
-      ? Math.min(28, Math.max(10, stepX * 0.25))
-      : Math.max(4, Math.min(12, stepX * 0.62));
+  const canvasHeight =
+    Math.max(185, height) + (showRsi ? 92 : 0) + (showMacd ? 98 : 0);
 
-  const yForPrice = (price: number) =>
-    padTop + ((maxPrice - price) / span) * drawableH;
-
-  const buildOverlayPath = (series: Array<number | null>) => {
-    let d = '';
-    series.forEach((val, idx) => {
-      if (val === null) return;
-      const x = idx * stepX + stepX / 2;
-      const y = yForPrice(val);
-      d += `${d === '' ? 'M' : ' L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    });
-    return d;
+  const isDark = tokens.mode === 'dark';
+  const indColor = {
+    ma: isDark ? '#FBBF24' : '#D97706',
+    ema12: isDark ? '#38BDF8' : '#0284C7',
+    ema26: isDark ? '#C084FC' : '#7C3AED',
+    boll: isDark ? '#2DD4BF' : '#0D9488',
+    rsi: isDark ? '#A78BFA' : '#7C3AED',
+    macd: tokens.brand,
+    signal: isDark ? '#FBBF24' : '#EA580C',
   };
 
-  const linePath = validBars
-    .map((b, i) => {
-      const x = i * stepX + stepX / 2;
-      const y = yForPrice(b.close);
-      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const firstX = (stepX / 2).toFixed(1);
-  const lastX = ((validBars.length - 1) * stepX + stepX / 2).toFixed(1);
-  const areaPath = `${linePath} L ${lastX} ${chartAreaH} L ${firstX} ${chartAreaH} Z`;
+  const smaVal = indicatorSeries.sma20[activeIdx];
+  const ema12Val = indicatorSeries.ema12[activeIdx];
+  const ema26Val = indicatorSeries.ema26[activeIdx];
+  const bollUp = indicatorSeries.boll.upper[activeIdx];
+  const bollMid = indicatorSeries.boll.middle[activeIdx];
+  const bollLow = indicatorSeries.boll.lower[activeIdx];
+  const rsiVal = indicatorSeries.rsi14[activeIdx];
+  const macdVal = indicatorSeries.macd.macdLine[activeIdx];
+  const signalVal = indicatorSeries.macd.signalLine[activeIdx];
 
-  const handleSelectIdx = (idx: number) => {
-    setSelectedIndex(idx);
-    onSelectCandle?.(validBars[idx], idx);
-  };
+  const hasActiveIndicators =
+    showMa || showEma || showBoll || showRsi || showMacd;
 
   const chartBody = (
     <VStack className="gap-2">
-        {/* OHLC Header + Mode Switch */}
-        <HStack className="items-center justify-between gap-2">
-          <VStack className="flex-1 gap-0.5">
-            <Text
-              style={[
-                typeScale.caption,
-                tabularNumsStyle,
-                { color: tokens.textSecondary, fontWeight: '700' },
-              ]}
-              numberOfLines={1}
-              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-            >
-              {`${formatDateVi(activeBar.time, '--')}${activeBar.isComplete === false ? ' (Đang chạy)' : ''}`}
-            </Text>
-            <Text
-              style={[
-                typeScale.micro,
-                tabularNumsStyle,
-                { color: tokens.textPrimary, fontWeight: '600' },
-              ]}
-              numberOfLines={1}
-              maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-            >
-              {`O ${formatStockPrice(activeBar.open)} · H ${formatStockPrice(activeBar.high)} · L ${formatStockPrice(activeBar.low)} · C ${formatStockPrice(activeBar.close)}`}
-            </Text>
-          </VStack>
-
+      {showModeToggle ? (
+        <HStack className="items-center justify-end">
           <HStack
             style={[
               styles.modeSwitch,
@@ -377,19 +425,20 @@ export function CandlestickChart({
           >
             {(
               [
-                { id: 'candle', label: 'Nến' },
-                { id: 'line', label: 'Đường' },
+                { id: 'candle', label: 'Nến OHLCV' },
+                { id: 'line', label: 'Đường giá' },
               ] as const
             ).map((opt) => {
-              const active = mode === opt.id;
+              const active = activeMode === opt.id;
               return (
                 <Pressable
                   key={opt.id}
-                  onPress={() => setMode(opt.id)}
+                  onPress={() => handleChangeMode(opt.id)}
                   style={[
                     styles.modeBtn,
                     active ? { backgroundColor: tokens.brand } : undefined,
                   ]}
+                  accessibilityRole="button"
                 >
                   <Text
                     style={[
@@ -408,242 +457,249 @@ export function CandlestickChart({
             })}
           </HStack>
         </HStack>
+      ) : null}
 
-        {useWebView && WebViewModule ? (
-          <View style={{ width: '100%', height: chartAreaH + volumeH }}>
-            <WebViewModule
-              originWhitelist={['*']}
-              source={{ html: htmlSource }}
-              style={{ flex: 1, backgroundColor: tokens.bgSurface }}
-              scrollEnabled={false}
-              onError={() => setWebViewFailed(true)}
-              onMessage={(ev: { nativeEvent?: { data?: string } }) => {
-                try {
-                  const msg = JSON.parse(ev.nativeEvent?.data ?? '{}');
-                  if (msg.type === 'FALLBACK') {
-                    setWebViewFailed(true);
-                  } else if (
-                    msg.type === 'SELECT' &&
-                    typeof msg.index === 'number' &&
-                    validBars[msg.index]
-                  ) {
-                    handleSelectIdx(msg.index);
-                  }
-                } catch {
-                  // Ignore malformed webview bridge message
-                }
-              }}
-            />
-          </View>
-        ) : (
-          <View
-            onLayout={handleLayout}
-            style={[styles.svgContainer, { height: chartAreaH + volumeH }]}
-          >
-            <Svg width={width} height={chartAreaH + volumeH}>
-              <Defs>
-                <LinearGradient id="fpCandleArea" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor={tokens.brand} stopOpacity={0.3} />
-                  <Stop offset="100%" stopColor={tokens.brand} stopOpacity={0.02} />
-                </LinearGradient>
-              </Defs>
-
-              {[0.25, 0.5, 0.75].map((ratio) => {
-                const y = padTop + drawableH * ratio;
-                return (
-                  <Line
-                    key={ratio}
-                    x1={0}
-                    y1={y}
-                    x2={width}
-                    y2={y}
-                    stroke={tokens.borderSubtle}
-                    strokeWidth={1}
-                    strokeDasharray="3,3"
-                  />
-                );
-              })}
-
-              {mode === 'line' ? (
-                validBars.length === 1 ? (
-                  <>
-                    <Line
-                      x1={0}
-                      y1={yForPrice(validBars[0].close)}
-                      x2={width}
-                      y2={yForPrice(validBars[0].close)}
-                      stroke={tokens.brand}
-                      strokeWidth={2}
-                      strokeDasharray="4,4"
-                    />
-                    <Circle
-                      cx={stepX / 2}
-                      cy={yForPrice(validBars[0].close)}
-                      r={5}
-                      fill={tokens.brand}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <Path d={areaPath} fill="url(#fpCandleArea)" />
-                    <Path
-                      d={linePath}
-                      stroke={tokens.brand}
-                      strokeWidth={2}
-                      fill="none"
-                    />
-                  </>
-                )
-              ) : (
-                validBars.map((b, i) => {
-                  const cx = i * stepX + stepX / 2;
-                  const yHigh = yForPrice(b.high);
-                  const yLow = yForPrice(b.low);
-                  const yOpen = yForPrice(b.open);
-                  const yClose = yForPrice(b.close);
-                  const isUp = b.close > b.open;
-                  const isFlat = b.close === b.open;
-                  const color = isFlat
-                    ? marketColors.ref
-                    : isUp
-                      ? marketColors.up
-                      : marketColors.down;
-                  const bodyTop = Math.min(yOpen, yClose);
-                  const bodyH = Math.max(Math.abs(yClose - yOpen), 2);
-                  const isIncomplete = b.isComplete === false;
-
-                  return (
-                    <React.Fragment key={`${b.time}-${i}`}>
-                      <Line
-                        x1={cx}
-                        y1={yHigh}
-                        x2={cx}
-                        y2={yLow}
-                        stroke={color}
-                        strokeWidth={1.3}
-                      />
-                      <Rect
-                        x={cx - candleWidth / 2}
-                        y={bodyTop}
-                        width={candleWidth}
-                        height={bodyH}
-                        fill={isIncomplete ? 'transparent' : color}
-                        stroke={color}
-                        strokeWidth={isIncomplete ? 1.5 : 0}
-                        rx={1.5}
-                      />
-                    </React.Fragment>
-                  );
-                })
-              )}
-
-              {activeIndicators.includes('MA') && validBars.length >= 20 ? (
-                <Path
-                  d={buildOverlayPath(ma20)}
-                  stroke={marketColors.ref}
-                  strokeWidth={1.3}
-                  fill="none"
-                />
-              ) : null}
-
-              {activeIndicators.includes('EMA') && validBars.length >= 12 ? (
-                <Path
-                  d={buildOverlayPath(ema12)}
-                  stroke={marketColors.ceil}
-                  strokeWidth={1.3}
-                  fill="none"
-                />
-              ) : null}
-
-              {/* Crosshair */}
-              <Line
-                x1={activeIdx * stepX + stepX / 2}
-                y1={0}
-                x2={activeIdx * stepX + stepX / 2}
-                y2={chartAreaH + volumeH}
-                stroke={tokens.textMuted}
-                strokeWidth={1}
-                strokeDasharray="2,2"
-              />
-
-              {/* Volume bars */}
-              {validBars.map((b, i) => {
-                const cx = i * stepX + stepX / 2;
-                const volH = Math.max(2, (b.volume / maxVol) * (volumeH - 6));
-                const color =
-                  b.close >= b.open ? marketColors.up : marketColors.down;
-                return (
-                  <Rect
-                    key={`vol-${i}`}
-                    x={cx - candleWidth / 2}
-                    y={chartAreaH + volumeH - volH}
-                    width={candleWidth}
-                    height={volH}
-                    fill={color}
-                    opacity={0.45}
-                    rx={1}
-                  />
-                );
-              })}
-            </Svg>
-
-            <View style={styles.touchLayer}>
-              {validBars.map((b, i) => (
-                <Pressable
-                  key={`tap-${b.time}-${i}`}
-                  style={{ width: stepX, height: '100%' }}
-                  onPress={() => handleSelectIdx(i)}
-                />
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Footer stats */}
-        <HStack className="items-center justify-between">
+      {/* Crosshair / Latest Candle OHLCV + Drawing Toggle + Indicator Legend HUD */}
+      <VStack className="gap-0.5">
+        <HStack className="items-center justify-between gap-2">
           <Text
             style={[
-              typeScale.micro,
+              typeScale.caption,
               tabularNumsStyle,
-              { color: tokens.textMuted, fontWeight: '600' },
+              { color: tokens.textSecondary, fontWeight: '700', flex: 1 },
             ]}
-            maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-          >
-            {`Thấp: ${formatStockPrice(minPrice)}`}
-          </Text>
-          <Text
-            style={[
-              typeScale.micro,
-              tabularNumsStyle,
-              { color: tokens.textMuted, fontWeight: '600' },
-            ]}
-            maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-          >
-            {`KL: ${formatCompactVolume(activeBar.volume)}`}
-          </Text>
-          <Text
-            style={[
-              typeScale.micro,
-              tabularNumsStyle,
-              { color: tokens.textMuted, fontWeight: '600' },
-            ]}
-            maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
-          >
-            {`Cao: ${formatStockPrice(maxPrice)}`}
-          </Text>
-        </HStack>
-
-        {validBars.length === 1 ? (
-          <Text
-            style={[
-              typeScale.micro,
-              { color: tokens.textMuted, fontStyle: 'italic' },
-            ]}
+            numberOfLines={1}
             maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
           >
-            Đang hiển thị dữ liệu của phiên giao dịch hiện tại (chưa có lịch sử nhiều phiên).
+            {`${formatCrosshairTimestamp(activeBar.raw.time)}${activeBar.raw.isComplete === false ? ' (Đang chạy)' : ''}`}
           </Text>
+
+          <Pressable
+            onPress={handleToggleDrawingToolbar}
+            hitSlop={6}
+            style={[
+              styles.drawToggleBtn,
+              {
+                backgroundColor: drawingToolbarOpen
+                  ? tokens.brandSoft
+                  : tokens.bgElevated,
+                borderColor: drawingToolbarOpen
+                  ? tokens.brand
+                  : tokens.borderSubtle,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Bật hoặc tắt thanh công cụ vẽ kỹ thuật"
+          >
+            <PencilRuler
+              size={14}
+              color={drawingToolbarOpen ? tokens.brand : tokens.textSecondary}
+            />
+            {resolvedDrawings.length > 0 ? (
+              <Badge
+                style={{
+                  backgroundColor: tokens.brand,
+                  borderRadius: radius.full,
+                  paddingHorizontal: 5,
+                  paddingVertical: 0,
+                  minWidth: 16,
+                  alignItems: 'center',
+                }}
+              >
+                <BadgeText
+                  style={[
+                    typeScale.micro,
+                    tabularNumsStyle,
+                    { color: '#FFFFFF', fontWeight: '800' },
+                  ]}
+                >
+                  {String(resolvedDrawings.length)}
+                </BadgeText>
+              </Badge>
+            ) : null}
+          </Pressable>
+        </HStack>
+        <Text
+          style={[
+            typeScale.micro,
+            tabularNumsStyle,
+            { color: tokens.textPrimary, fontWeight: '600' },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.86}
+          maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+        >
+          {`O ${formatStockPrice(activeBar.open)} · H ${formatStockPrice(activeBar.high)} · L ${formatStockPrice(activeBar.low)} · C ${formatStockPrice(activeBar.close)}`}
+        </Text>
+
+        {hasActiveIndicators ? (
+          <HStack className="flex-wrap items-center gap-x-2.5 gap-y-0.5 pt-0.5">
+            {showMa ? (
+              <Text
+                style={[
+                  typeScale.micro,
+                  tabularNumsStyle,
+                  { color: indColor.ma, fontWeight: '700' },
+                ]}
+                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+              >
+                {`MA(20) ${smaVal !== null ? formatStockPrice(Math.round(smaVal)) : '--'}`}
+              </Text>
+            ) : null}
+
+            {showEma ? (
+              <Text
+                style={[
+                  typeScale.micro,
+                  tabularNumsStyle,
+                  { color: indColor.ema12, fontWeight: '700' },
+                ]}
+                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+              >
+                {`EMA12/26 ${ema12Val !== null ? formatStockPrice(Math.round(ema12Val)) : '--'}/${ema26Val !== null ? formatStockPrice(Math.round(ema26Val)) : '--'}`}
+              </Text>
+            ) : null}
+
+            {showBoll ? (
+              <Text
+                style={[
+                  typeScale.micro,
+                  tabularNumsStyle,
+                  { color: indColor.boll, fontWeight: '700' },
+                ]}
+                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+              >
+                {`BOLL ${bollUp !== null ? formatStockPrice(Math.round(bollUp)) : '--'} · ${bollMid !== null ? formatStockPrice(Math.round(bollMid)) : '--'} · ${bollLow !== null ? formatStockPrice(Math.round(bollLow)) : '--'}`}
+              </Text>
+            ) : null}
+
+            {showRsi ? (
+              <Text
+                style={[
+                  typeScale.micro,
+                  tabularNumsStyle,
+                  { color: indColor.rsi, fontWeight: '700' },
+                ]}
+                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+              >
+                {`RSI(14) ${rsiVal !== null ? rsiVal.toFixed(1) : '--'}`}
+              </Text>
+            ) : null}
+
+            {showMacd ? (
+              <Text
+                style={[
+                  typeScale.micro,
+                  tabularNumsStyle,
+                  { color: indColor.macd, fontWeight: '700' },
+                ]}
+                maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+              >
+                {`MACD ${formatSignedDecimal(macdVal)} / ${formatSignedDecimal(signalVal)}`}
+              </Text>
+            ) : null}
+          </HStack>
         ) : null}
+      </VStack>
+
+      {/* Collapsible Interactive Drawing Toolbar */}
+      {drawingToolbarOpen ? (
+        <DrawingToolbar
+          activeTool={activeDrawingTool}
+          draftStep={draftStep}
+          drawingsCount={resolvedDrawings.length}
+          onSelectTool={(tool) => {
+            setActiveDrawingTool(tool);
+            setDraftStep(0);
+          }}
+          onUndo={handleUndoDrawing}
+          onClear={handleClearDrawings}
+        />
+      ) : null}
+
+      {/* Lightweight Charts Interactive Multi-Pane Canvas */}
+      {canvasError && Platform.OS !== 'web' ? (
+        <StateEmptyError
+          mode="error"
+          title="Không thể khởi tạo biểu đồ"
+          description={canvasError}
+          onAction={() => setCanvasError(null)}
+        />
+      ) : (
+        <View
+          style={[
+            styles.canvasWrap,
+            {
+              height: canvasHeight,
+              borderColor: tokens.borderSubtle,
+              backgroundColor: tokens.bgSurface,
+            },
+          ]}
+        >
+          <TradingChartCanvas
+            bars={normalizedBars}
+            mode={activeMode}
+            theme={chartTheme}
+            referencePrice={resolvedRefPrice}
+            indicators={indicatorsPayload}
+            markers={normalizedMarkers}
+            drawings={resolvedDrawings}
+            drawingTool={activeDrawingTool}
+            height={canvasHeight}
+            onCrosshairTimeChange={handleCrosshairTimeChange}
+            onDrawingsChange={updateDrawings}
+            onDrawingDraftChange={(step) => setDraftStep(step)}
+            onError={(msg) => setCanvasError(msg)}
+          />
+        </View>
+      )}
+
+      {/* Footer stats */}
+      <HStack className="items-center justify-between">
+        <Text
+          style={[
+            typeScale.micro,
+            tabularNumsStyle,
+            { color: tokens.textMuted, fontWeight: '600' },
+          ]}
+          maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+        >
+          {`Thấp: ${formatStockPrice(minPrice)}`}
+        </Text>
+        <Text
+          style={[
+            typeScale.micro,
+            tabularNumsStyle,
+            { color: tokens.textMuted, fontWeight: '600' },
+          ]}
+          maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+        >
+          {`KL: ${formatCompactVolume(activeBar.volume)}`}
+        </Text>
+        <Text
+          style={[
+            typeScale.micro,
+            tabularNumsStyle,
+            { color: tokens.textMuted, fontWeight: '600' },
+          ]}
+          maxFontSizeMultiplier={NUMERIC_FONT_MULTIPLIER}
+        >
+          {`Cao: ${formatStockPrice(maxPrice)}`}
+        </Text>
+      </HStack>
+
+      {normalizedBars.length === 1 ? (
+        <Text
+          style={[
+            typeScale.micro,
+            { color: tokens.textMuted, fontStyle: 'italic' },
+          ]}
+          maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+        >
+          Đang hiển thị dữ liệu của phiên giao dịch hiện tại (chưa có lịch sử nhiều phiên).
+        </Text>
+      ) : null}
     </VStack>
   );
 
@@ -686,16 +742,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  svgContainer: {
-    position: 'relative',
+  canvasWrap: {
     width: '100%',
+    overflow: 'hidden',
   },
-  touchLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  drawToggleBtn: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minWidth: 34,
+    minHeight: 30,
+    paddingHorizontal: 8,
+    borderRadius: radius.full,
+    borderWidth: 1,
   },
 });
