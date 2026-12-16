@@ -24,6 +24,7 @@ export interface FinancialBarChartProps {
   data: FinancialBarDatum[];
   title?: string;
   height?: number;
+  variant?: 'card' | 'flat';
 }
 
 /**
@@ -33,6 +34,7 @@ export function FinancialBarChart({
   data,
   title = 'Doanh thu & Lợi nhuận sau thuế',
   height = 170,
+  variant = 'card',
 }: FinancialBarChartProps) {
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
@@ -66,17 +68,10 @@ export function FinancialBarChart({
   const groupW = width / data.length;
   const barW = Math.max(8, Math.min(18, groupW * 0.28));
 
-  return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <VStack className="gap-2.5">
+  const isFlat = variant === 'flat';
+
+  const body = (
+    <VStack className="gap-2.5">
         <HStack className="items-center justify-between gap-2 flex-wrap">
           <Text
             style={[
@@ -114,14 +109,16 @@ export function FinancialBarChart({
           </HStack>
         </HStack>
 
-        {/* Active period summary pill */}
+        {/* Active period summary */}
         <Box
           style={[
-            styles.detailBar,
-            {
-              backgroundColor: tokens.bgElevated,
-              borderColor: tokens.borderSubtle,
-            },
+            isFlat ? styles.flatDetailBar : styles.detailBar,
+            isFlat
+              ? { borderBottomColor: tokens.borderSubtle }
+              : {
+                  backgroundColor: tokens.bgElevated,
+                  borderColor: tokens.borderSubtle,
+                },
           ]}
         >
           <Text
@@ -247,7 +244,24 @@ export function FinancialBarChart({
             })}
           </HStack>
         </View>
-      </VStack>
+    </VStack>
+  );
+
+  if (isFlat) {
+    return body;
+  }
+
+  return (
+    <Card
+      style={[
+        styles.card,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: tokens.borderSubtle,
+        },
+      ]}
+    >
+      {body}
     </Card>
   );
 }
@@ -268,6 +282,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  flatDetailBar: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: spacing.xs + 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

@@ -30,6 +30,7 @@ export interface OrderBookWidgetProps {
   ceilPrice?: number | string | null;
   floorPrice?: number | string | null;
   defaultLevels?: 3 | 10;
+  variant?: 'card' | 'flat';
   onSelectPrice?: (price: number, side: OrderSide) => void;
 }
 
@@ -77,6 +78,7 @@ export function OrderBookWidget({
   ceilPrice,
   floorPrice,
   defaultLevels = 3,
+  variant = 'card',
   onSelectPrice,
 }: OrderBookWidgetProps) {
   const tokens = useSemanticTokens();
@@ -172,6 +174,99 @@ export function OrderBookWidget({
     );
   };
 
+  const isFlat = variant === 'flat';
+
+  const body = (
+    <VStack className="gap-2">
+      <HStack className="items-center justify-between">
+        <Text
+          style={[
+            typeScale.caption,
+            { color: tokens.textSecondary, fontWeight: '700' },
+          ]}
+          maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+        >
+          SỔ LỆNH ĐỐI ỨNG
+        </Text>
+
+        <Pressable
+          onPress={() => setExpanded((v) => !v)}
+          style={styles.expandBtn}
+        >
+          <HStack className="items-center gap-1">
+            <Text
+              style={[
+                typeScale.micro,
+                { color: tokens.brand, fontWeight: '700' },
+              ]}
+              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+            >
+              {expanded ? 'Thu gọn 3 giá' : 'Mở rộng 10 giá'}
+            </Text>
+            {expanded ? (
+              <ChevronUp size={14} color={tokens.brand} />
+            ) : (
+              <ChevronDown size={14} color={tokens.brand} />
+            )}
+          </HStack>
+        </Pressable>
+      </HStack>
+
+      <HStack
+        style={
+          isFlat
+            ? [
+                styles.flatHeaderRow,
+                { borderBottomColor: tokens.borderSubtle },
+              ]
+            : undefined
+        }
+        className="items-center"
+      >
+        <HStack className="flex-1 justify-between px-2">
+          <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
+            KL Mua
+          </Text>
+          <Text style={[typeScale.micro, { color: marketColors.up, fontWeight: '700' }]}>
+            Giá Mua
+          </Text>
+        </HStack>
+        <HStack className="flex-1 justify-between px-2">
+          <Text style={[typeScale.micro, { color: marketColors.down, fontWeight: '700' }]}>
+            Giá Bán
+          </Text>
+          <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
+            KL Bán
+          </Text>
+        </HStack>
+      </HStack>
+
+      <VStack className={isFlat ? 'gap-0' : 'gap-1'}>
+        {Array.from({ length: rowsCount }).map((_, idx) => (
+          <HStack
+            key={idx}
+            className="gap-1"
+            style={
+              isFlat && idx < rowsCount - 1
+                ? [
+                    styles.flatBookRow,
+                    { borderBottomColor: tokens.borderSubtle },
+                  ]
+                : undefined
+            }
+          >
+            {renderCell(bids[idx], 'BUY')}
+            {renderCell(asks[idx], 'SELL')}
+          </HStack>
+        ))}
+      </VStack>
+    </VStack>
+  );
+
+  if (isFlat) {
+    return body;
+  }
+
   return (
     <Card
       style={[
@@ -182,69 +277,7 @@ export function OrderBookWidget({
         },
       ]}
     >
-      <VStack className="gap-2">
-        <HStack className="items-center justify-between">
-          <Text
-            style={[
-              typeScale.caption,
-              { color: tokens.textSecondary, fontWeight: '700' },
-            ]}
-            maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-          >
-            SỔ LỆNH ĐỐI ỨNG
-          </Text>
-
-          <Pressable
-            onPress={() => setExpanded((v) => !v)}
-            style={styles.expandBtn}
-          >
-            <HStack className="items-center gap-1">
-              <Text
-                style={[
-                  typeScale.micro,
-                  { color: tokens.brand, fontWeight: '700' },
-                ]}
-                maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-              >
-                {expanded ? 'Thu gọn 3 giá' : 'Mở rộng 10 giá'}
-              </Text>
-              {expanded ? (
-                <ChevronUp size={14} color={tokens.brand} />
-              ) : (
-                <ChevronDown size={14} color={tokens.brand} />
-              )}
-            </HStack>
-          </Pressable>
-        </HStack>
-
-        <HStack className="items-center">
-          <HStack className="flex-1 justify-between px-2">
-            <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
-              KL Mua
-            </Text>
-            <Text style={[typeScale.micro, { color: marketColors.up, fontWeight: '700' }]}>
-              Giá Mua
-            </Text>
-          </HStack>
-          <HStack className="flex-1 justify-between px-2">
-            <Text style={[typeScale.micro, { color: marketColors.down, fontWeight: '700' }]}>
-              Giá Bán
-            </Text>
-            <Text style={[typeScale.micro, { color: tokens.textMuted }]}>
-              KL Bán
-            </Text>
-          </HStack>
-        </HStack>
-
-        <VStack className="gap-1">
-          {Array.from({ length: rowsCount }).map((_, idx) => (
-            <HStack key={idx} className="gap-1">
-              {renderCell(bids[idx], 'BUY')}
-              {renderCell(asks[idx], 'SELL')}
-            </HStack>
-          ))}
-        </VStack>
-      </VStack>
+      {body}
     </Card>
   );
 }
@@ -254,6 +287,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     padding: spacing.md,
+  },
+  flatHeaderRow: {
+    paddingBottom: spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  flatBookRow: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   expandBtn: {
     minHeight: touchTarget.minHeight - 12,

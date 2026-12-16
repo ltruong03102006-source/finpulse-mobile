@@ -44,6 +44,7 @@ export interface CandlestickChartProps {
   height?: number;
   activeIndicators?: TechnicalIndicatorKey[];
   preferWebView?: boolean;
+  variant?: 'card' | 'flat';
   onSelectCandle?: (candle: CandleDatum, index: number) => void;
 }
 
@@ -205,6 +206,7 @@ export function CandlestickChart({
   height = 240,
   activeIndicators = [],
   preferWebView = false,
+  variant = 'card',
   onSelectCandle,
 }: CandlestickChartProps) {
   const tokens = useSemanticTokens();
@@ -335,17 +337,8 @@ export function CandlestickChart({
     onSelectCandle?.(validBars[idx], idx);
   };
 
-  return (
-    <Card
-      style={[
-        styles.card,
-        {
-          backgroundColor: tokens.bgSurface,
-          borderColor: tokens.borderSubtle,
-        },
-      ]}
-    >
-      <VStack className="gap-2">
+  const chartBody = (
+    <VStack className="gap-2">
         {/* OHLC Header + Mode Switch */}
         <HStack className="items-center justify-between gap-2">
           <VStack className="flex-1 gap-0.5">
@@ -651,7 +644,24 @@ export function CandlestickChart({
             Đang hiển thị dữ liệu của phiên giao dịch hiện tại (chưa có lịch sử nhiều phiên).
           </Text>
         ) : null}
-      </VStack>
+    </VStack>
+  );
+
+  if (variant === 'flat') {
+    return chartBody;
+  }
+
+  return (
+    <Card
+      style={[
+        styles.card,
+        {
+          backgroundColor: tokens.bgSurface,
+          borderColor: tokens.borderSubtle,
+        },
+      ]}
+    >
+      {chartBody}
     </Card>
   );
 }
