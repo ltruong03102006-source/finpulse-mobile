@@ -51,6 +51,7 @@ export interface PushNotificationBannerProps {
   notification: PushNotificationPayload | null;
   autoHideMs?: number;
   enableHaptics?: boolean;
+  blurTarget?: React.RefObject<React.ComponentRef<typeof View> | null>;
   onPress?: (notification: PushNotificationPayload) => void;
   onActionPress?: (notification: PushNotificationPayload) => void;
   onDismiss: () => void;
@@ -91,6 +92,7 @@ export function PushNotificationBanner({
   notification,
   autoHideMs = 4500,
   enableHaptics = true,
+  blurTarget,
   onPress,
   onActionPress,
   onDismiss,
@@ -205,20 +207,22 @@ export function PushNotificationBanner({
   const meta = resolveMeta(notification.category);
   const isDark = tokens.mode === 'dark';
   const BlurViewModule = getOptionalBlurView();
-  // expo-blur 58 on Android requires an explicit blurTarget ref and falls back to 'none' without one.
-  const canUseBackdropBlur = Boolean(BlurViewModule) && Platform.OS !== 'android';
+  const hasBlurView = Boolean(BlurViewModule);
+  // expo-blur 58 on Android requires blurTarget for dimezisBlurView to blur the underlying view.
+  const hasActiveBackdropBlur =
+    hasBlurView && (Platform.OS !== 'android' || Boolean(blurTarget));
 
   const glassSurfaceBg = isDark
-    ? canUseBackdropBlur
-      ? 'rgba(20, 25, 36, 0.74)'
-      : 'rgba(20, 25, 36, 0.84)'
-    : canUseBackdropBlur
-      ? 'rgba(255, 255, 255, 0.72)'
-      : 'rgba(255, 255, 255, 0.84)';
+    ? hasActiveBackdropBlur
+      ? 'rgba(18, 24, 38, 0.80)'
+      : 'rgba(18, 24, 38, 0.90)'
+    : hasActiveBackdropBlur
+      ? 'rgba(255, 255, 255, 0.78)'
+      : 'rgba(255, 255, 255, 0.90)';
 
   const glassBorderColor = isDark
-    ? 'rgba(255, 255, 255, 0.14)'
-    : 'rgba(15, 23, 42, 0.08)';
+    ? 'rgba(255, 255, 255, 0.16)'
+    : 'rgba(15, 23, 42, 0.10)';
 
   const handleBannerPress = () => {
     if (onActionPress) {
@@ -241,9 +245,9 @@ export function PushNotificationBanner({
           style={[
             animatedStyle,
             styles.shadowWrap,
-            {
-              shadowOpacity: isDark ? 0.18 : 0.07,
-            },
+            Platform.OS === 'ios'
+              ? { shadowOpacity: isDark ? 0.22 : 0.08 }
+              : undefined,
           ]}
         >
           <Pressable
@@ -252,15 +256,25 @@ export function PushNotificationBanner({
             onPressOut={() => setPressed(false)}
             style={[
               styles.bannerCard,
-              { borderColor: glassBorderColor },
+              {
+                backgroundColor: 'transparent',
+                borderColor: glassBorderColor,
+              },
             ]}
             accessibilityRole="alert"
           >
-            {canUseBackdropBlur && BlurViewModule ? (
+            {hasBlurView && BlurViewModule ? (
               <BlurViewModule
-                intensity={68}
+                pointerEvents="none"
+                intensity={90}
                 tint={isDark ? 'dark' : 'light'}
-                style={StyleSheet.absoluteFill}
+                {...(Platform.OS === 'android'
+                  ? {
+                      experimentalBlurMethod: 'dimezisBlurView',
+                      ...(blurTarget ? { blurTarget } : {}),
+                    }
+                  : {})}
+                style={[StyleSheet.absoluteFill, styles.blurLayer]}
               />
             ) : null}
 
@@ -286,7 +300,7 @@ export function PushNotificationBanner({
               />
             ) : null}
 
-            <HStack className="items-center gap-3">
+            <HStack className="items-center gap-3" style={styles.transparentBg}>
               <Box
                 style={[
                   styles.iconWrap,
@@ -296,9 +310,15 @@ export function PushNotificationBanner({
                 {meta.icon}
               </Box>
 
-              <VStack className="flex-1 gap-0.5">
-                <HStack className="items-center justify-between gap-2">
-                  <HStack className="items-center gap-1.5 flex-1">
+              <VStack className="flex-1 gap-0.5" style={styles.transparentBg}>
+                <HStack
+                  className="items-center justify-between gap-2"
+                  style={styles.transparentBg}
+                >
+                  <HStack
+                    className="items-center gap-1.5 flex-1"
+                    style={styles.transparentBg}
+                  >
                     <Text
                       style={[
                         typeScale.micro,
@@ -339,7 +359,7 @@ export function PushNotificationBanner({
                     style={[
                       typeScale.micro,
                       tabularNumsStyle,
-                      { color: tokens.textMuted, fontWeight: '600' },
+                      { color: tokens.textSecondary, fontWeight: '600' },
                     ]}
                     numberOfLines={1}
                   >
@@ -351,7 +371,7 @@ export function PushNotificationBanner({
                   style={[
                     typeScale.bodySmall,
                     tabularNumsStyle,
-                    { color: tokens.textPrimary, fontWeight: '800' },
+                    { color: tokens.textPrimary, fontWeight: '700' },
                   ]}
                   numberOfLines={2}
                   maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
@@ -370,7 +390,7 @@ export function PushNotificationBanner({
                 accessibilityRole="button"
                 accessibilityLabel="Đóng thông báo"
               >
-                <X size={16} color={tokens.textMuted} />
+                <X size={17} strokeWidth={2.2} color={tokens.textSecondary} />
               </Pressable>
             </HStack>
           </Pressable>
@@ -386,20 +406,32 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     zIndex: 999,
+    backgroundColor: 'transparent',
   },
   shadowWrap: {
     borderRadius: radius.xl,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 14,
-    elevation: 2,
+    backgroundColor: 'transparent',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 4 },
+          shadowRadius: 14,
+        }
+      : {}),
   },
   bannerCard: {
     borderWidth: 1,
     borderRadius: radius.xl,
     overflow: 'hidden',
+    backgroundColor: 'transparent',
     paddingHorizontal: spacing.md + 2,
     paddingVertical: spacing.md,
+  },
+  blurLayer: {
+    borderRadius: radius.xl,
+  },
+  transparentBg: {
+    backgroundColor: 'transparent',
   },
   iconWrap: {
     width: 36,
@@ -409,8 +441,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   closeBtn: {
-    minWidth: touchTarget.minWidth - 12,
-    minHeight: touchTarget.minHeight - 12,
+    minWidth: touchTarget.minWidth - 8,
+    minHeight: touchTarget.minHeight - 8,
+    borderRadius: radius.full,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: -4,

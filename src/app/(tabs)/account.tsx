@@ -18,7 +18,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react-native';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Linking,
   Modal,
@@ -141,12 +141,28 @@ const SAMPLE_PUSH_NOTIFICATIONS: PushNotificationPayload[] = [
   },
 ];
 
+let cachedBlurTargetView: React.ComponentType<any> | null | undefined;
+
+function getOptionalBlurTargetView(): React.ComponentType<any> {
+  if (cachedBlurTargetView === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      cachedBlurTargetView = require('expo-blur')?.BlurTargetView ?? null;
+    } catch {
+      cachedBlurTargetView = null;
+    }
+  }
+  return cachedBlurTargetView ?? View;
+}
+
 export default function AccountAndMoreTabScreen() {
   const router = useRouter();
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
   const toast = useToast();
   const insets = useSafeAreaInsets();
+  const blurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const BlurTargetContainer = getOptionalBlurTargetView();
 
   const canvasBg = tokens.mode === 'light' ? tokens.bgElevated : tokens.bgPrimary;
   const bottomScrollPadding = Math.max(insets.bottom, 16) + 56;
@@ -427,6 +443,11 @@ export default function AccountAndMoreTabScreen() {
       edges={['top']}
       style={[styles.screen, { backgroundColor: canvasBg }]}
     >
+      <BlurTargetContainer
+        ref={blurTargetRef}
+        collapsable={false}
+        style={[styles.screen, { backgroundColor: canvasBg }]}
+      >
       <View
         style={[
           styles.topHeader,
@@ -1093,6 +1114,7 @@ export default function AccountAndMoreTabScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+      </BlurTargetContainer>
 
       {/* InAppSupportChat Modal */}
       <Modal
@@ -1392,6 +1414,7 @@ export default function AccountAndMoreTabScreen() {
         visible={pushBannerVisible}
         notification={pushBannerPayload}
         enableHaptics={pushPrefs.soundEnabled}
+        blurTarget={blurTargetRef}
         onPress={(item) => {
           setPushBannerVisible(false);
           showToast(
