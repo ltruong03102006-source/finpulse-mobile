@@ -307,7 +307,7 @@ function WheelColumn({
 /**
  * iOS Calendar style Chart Date & Time Range Picker bottom sheet.
  * Top: 2-row inline accordion (Bắt đầu / Kết thúc with Date pill & HH:mm wheel pill).
- * Bottom: Compact CHỌN NHANH chips with inline Đặt lại button and instant auto-apply.
+ * Bottom: Compact CHỌN NHANH chips with inline Đặt lại and Áp dụng buttons.
  */
 export function DateRangePickerSheet({
   visible,
@@ -323,7 +323,7 @@ export function DateRangePickerSheet({
   const tokens = useSemanticTokens();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const scrollMaxHeight = Math.max(220, Math.round(windowHeight * 0.85) - 210);
+  const scrollMaxHeight = Math.max(220, Math.round(windowHeight * 0.85) - 160);
 
   const resolvedMaxDate = useMemo(() => maxDate ?? new Date(), [maxDate]);
   const maxYmd = useMemo(() => dateToYmd(resolvedMaxDate), [resolvedMaxDate]);
@@ -988,7 +988,7 @@ export function DateRangePickerSheet({
               </Text>
             ) : null}
 
-            {/* Phần 2 (Dưới cùng) — CHỌN NHANH thu gọn + Đặt lại cạnh Tất cả */}
+            {/* Phần 2 (Dưới cùng) — CHỌN NHANH thu gọn + Đặt lại & Áp dụng */}
             <VStack className="gap-1.5 pt-0.5">
               <Text
                 style={[
@@ -1068,65 +1068,36 @@ export function DateRangePickerSheet({
                     Đặt lại
                   </Text>
                 </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    commitValidatedRange(fromYmd, fromTime, toYmdState, toTime, 'end');
+                    onClose();
+                  }}
+                  style={[
+                    styles.compactChip,
+                    {
+                      backgroundColor: tokens.brand,
+                      borderColor: tokens.brand,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Áp dụng phạm vi"
+                >
+                  <Text
+                    style={[
+                      styles.compactChipText,
+                      { color: '#FFFFFF', fontWeight: '800' },
+                    ]}
+                    maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
+                  >
+                    Áp dụng
+                  </Text>
+                </Pressable>
               </HStack>
             </VStack>
           </VStack>
         </ScrollView>
-
-        {/* Fixed footer bar pinned safely above bottom gesture indicator */}
-        <HStack
-          style={[
-            styles.fixedFooterRow,
-            { borderTopColor: tokens.borderSubtle },
-          ]}
-        >
-          <Pressable
-            onPress={handleReset}
-            style={[
-              styles.footerSecondaryBtn,
-              {
-                backgroundColor: tokens.bgElevated,
-                borderColor: tokens.borderSubtle,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Đặt lại phạm vi"
-          >
-            <RotateCcw size={14} color={tokens.textSecondary} />
-            <Text
-              style={[
-                typeScale.bodySmall,
-                { color: tokens.textPrimary, fontWeight: '700' },
-              ]}
-              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-            >
-              Đặt lại
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              commitValidatedRange(fromYmd, fromTime, toYmdState, toTime, 'end');
-              onClose();
-            }}
-            style={[
-              styles.footerPrimaryBtn,
-              { backgroundColor: tokens.brand },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Áp dụng phạm vi"
-          >
-            <Text
-              style={[
-                typeScale.bodySmall,
-                { color: '#FFFFFF', fontWeight: '800' },
-              ]}
-              maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-            >
-              Áp dụng
-            </Text>
-          </Pressable>
-        </HStack>
       </VStack>
     </ModalBottomSheet>
   );
@@ -1143,30 +1114,6 @@ const styles = StyleSheet.create({
   },
   scrollContentPad: {
     paddingBottom: spacing.xs,
-  },
-  fixedFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    paddingTop: spacing.sm + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  footerSecondaryBtn: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  footerPrimaryBtn: {
-    flex: 1.4,
-    minHeight: 42,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   iosGroupCard: {
     borderRadius: 16,

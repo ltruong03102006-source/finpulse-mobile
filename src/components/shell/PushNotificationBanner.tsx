@@ -7,7 +7,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react-native';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -28,7 +28,6 @@ import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 import { useMarketColors } from '../theme/marketColors';
 import {
-  elevation,
   radius,
   spacing,
   touchTarget,
@@ -55,6 +54,19 @@ export interface PushNotificationBannerProps {
   onPress?: (notification: PushNotificationPayload) => void;
   onActionPress?: (notification: PushNotificationPayload) => void;
   onDismiss: () => void;
+}
+
+let cachedBlurViewModule: React.ComponentType<any> | null | undefined;
+
+function getOptionalBlurView(): React.ComponentType<any> | null {
+  if (cachedBlurViewModule !== undefined) return cachedBlurViewModule;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedBlurViewModule = require('expo-blur')?.BlurView ?? null;
+  } catch {
+    cachedBlurViewModule = null;
+  }
+  return cachedBlurViewModule ?? null;
 }
 
 function triggerNotificationHapticSafe(): void {
@@ -86,11 +98,13 @@ export function PushNotificationBanner({
   const tokens = useSemanticTokens();
   const marketColors = useMarketColors();
   const insets = useSafeAreaInsets();
+  const [pressed, setPressed] = useState(false);
 
   const translateY = useSharedValue(-160);
   const opacity = useSharedValue(0);
 
   useEffect(() => {
+    setPressed(false);
     if (visible && notification) {
       translateY.value = withSpring(0, { damping: 18, stiffness: 210 });
       opacity.value = withTiming(1, {
@@ -189,8 +203,30 @@ export function PushNotificationBanner({
   };
 
   const meta = resolveMeta(notification.category);
-  const bannerBg =
-    tokens.mode === 'light' ? tokens.bgSurface : tokens.bgElevated;
+  const isDark = tokens.mode === 'dark';
+  const BlurViewModule = getOptionalBlurView();
+  // expo-blur 58 on Android requires an explicit blurTarget ref and falls back to 'none' without one.
+  const canUseBackdropBlur = Boolean(BlurViewModule) && Platform.OS !== 'android';
+
+  const glassSurfaceBg = isDark
+    ? canUseBackdropBlur
+      ? 'rgba(20, 25, 36, 0.74)'
+      : 'rgba(20, 25, 36, 0.84)'
+    : canUseBackdropBlur
+      ? 'rgba(255, 255, 255, 0.72)'
+      : 'rgba(255, 255, 255, 0.84)';
+
+  const glassBorderColor = isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(15, 23, 42, 0.08)';
+
+  const handleBannerPress = () => {
+    if (onActionPress) {
+      onActionPress(notification);
+      return;
+    }
+    onPress?.(notification);
+  };
 
   return (
     <View
@@ -201,21 +237,56 @@ export function PushNotificationBanner({
       ]}
     >
       <GestureDetector gesture={panGesture}>
-        <Animated.View style={animatedStyle}>
+        <Animated.View
+          style={[
+            animatedStyle,
+            styles.shadowWrap,
+            {
+              shadowOpacity: isDark ? 0.18 : 0.07,
+            },
+          ]}
+        >
           <Pressable
-            onPress={() => onPress?.(notification)}
-            style={({ pressed }) => [
+            onPress={handleBannerPress}
+            onPressIn={() => setPressed(true)}
+            onPressOut={() => setPressed(false)}
+            style={[
               styles.bannerCard,
-              elevation.md,
-              {
-                backgroundColor: bannerBg,
-                borderColor: tokens.borderStrong,
-                opacity: pressed ? 0.96 : 1,
-              },
+              { borderColor: glassBorderColor },
             ]}
             accessibilityRole="alert"
           >
-            <HStack className="items-start gap-3">
+            {canUseBackdropBlur && BlurViewModule ? (
+              <BlurViewModule
+                intensity={68}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: glassSurfaceBg },
+              ]}
+            />
+
+            {pressed ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.06)'
+                      : 'rgba(15, 23, 42, 0.04)',
+                  },
+                ]}
+              />
+            ) : null}
+
+            <HStack className="items-center gap-3">
               <Box
                 style={[
                   styles.iconWrap,
@@ -225,7 +296,7 @@ export function PushNotificationBanner({
                 {meta.icon}
               </Box>
 
-              <VStack className="flex-1 gap-1">
+              <VStack className="flex-1 gap-0.5">
                 <HStack className="items-center justify-between gap-2">
                   <HStack className="items-center gap-1.5 flex-1">
                     <Text
@@ -279,63 +350,29 @@ export function PushNotificationBanner({
                 <Text
                   style={[
                     typeScale.bodySmall,
+                    tabularNumsStyle,
                     { color: tokens.textPrimary, fontWeight: '800' },
-                  ]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                >
-                  {notification.title}
-                </Text>
-
-                <Text
-                  style={[
-                    typeScale.caption,
-                    { color: tokens.textSecondary },
                   ]}
                   numberOfLines={2}
                   maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
                 >
-                  {notification.body}
+                  {notification.title}
                 </Text>
-
-                {notification.actionLabel ? (
-                  <Pressable
-                    onPress={() =>
-                      onActionPress
-                        ? onActionPress(notification)
-                        : onPress?.(notification)
-                    }
-                    style={styles.actionLinkBtn}
-                  >
-                    <Text
-                      style={[
-                        typeScale.caption,
-                        { color: tokens.brand, fontWeight: '800' },
-                      ]}
-                      maxFontSizeMultiplier={TEXT_FONT_MULTIPLIER}
-                    >
-                      {notification.actionLabel}
-                    </Text>
-                  </Pressable>
-                ) : null}
               </VStack>
 
               <Pressable
-                onPress={onDismiss}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  onDismiss();
+                }}
                 hitSlop={10}
                 style={styles.closeBtn}
+                accessibilityRole="button"
                 accessibilityLabel="Đóng thông báo"
               >
                 <X size={16} color={tokens.textMuted} />
               </Pressable>
             </HStack>
-
-            <Box
-              style={[
-                styles.dragHandle,
-                { backgroundColor: tokens.borderStrong },
-              ]}
-            />
           </Pressable>
         </Animated.View>
       </GestureDetector>
@@ -350,39 +387,32 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     zIndex: 999,
   },
+  shadowWrap: {
+    borderRadius: radius.xl,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 14,
+    elevation: 2,
+  },
   bannerCard: {
     borderWidth: 1,
     borderRadius: radius.xl,
+    overflow: 'hidden',
     paddingHorizontal: spacing.md + 2,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs + 2,
+    paddingVertical: spacing.md,
   },
   iconWrap: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
-  },
-  actionLinkBtn: {
-    alignSelf: 'flex-start',
-    paddingTop: 2,
   },
   closeBtn: {
     minWidth: touchTarget.minWidth - 12,
     minHeight: touchTarget.minHeight - 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -4,
     marginRight: -4,
-  },
-  dragHandle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 3,
-    borderRadius: radius.full,
-    opacity: 0.7,
   },
 });
